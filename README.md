@@ -550,7 +550,7 @@ tsconfig.json          # .claude-plugin/types/tsconfig.json 확장
 - PR 라벨은 Claude Code의 `release-label` 스킬(`.claude/skills/release-label/SKILL.md`)이 정한다. 변경 내용을 읽고 `semver:`·`skip-release` 라벨이 없으면 만들고, PR에 major·minor·skip-release 중 하나를 붙인다(patch면 라벨을 붙이지 않는다).
 - 호환성이 깨지는 변경(설정 키·기본값·prefix 의미 변경 등)도 minor로 올리고, PR 본문과 README에 마이그레이션 안내(이전 동작을 유지하는 방법)를 남긴다.
 - 수동 명령은 `npm run version:bump -- <major|minor|patch|X.Y.Z>`(세 파일 동시 갱신, 새 버전 출력)와 `npm run check:version`(세 파일 버전 일치 확인)이다.
-- 포크 PR도 처리하도록 `pull_request_target`을 쓰지만, PR 코드는 실행하지 않고 `main`만 checkout한다.
+- `pull_request`의 `closed` 이벤트를 쓰고, PR head 대신 머지된 `main`만 checkout한다. 포크 PR은 읽기 전용 토큰을 받아 버전을 올리지 못하므로(워크플로 실패), 그 변경은 다음에 머지되는 이 저장소의 PR과 함께 릴리스된다. 그 PR의 라벨은 포크 PR의 변경까지 고려해 고른다.
 
 ## 9. 라이선스
 

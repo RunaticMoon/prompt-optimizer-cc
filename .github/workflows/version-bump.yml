@@ -4,15 +4,19 @@
 # A "skip-release" label (or a closed-but-unmerged PR) skips the job entirely.
 #
 # No infinite loop: a push made with GITHUB_TOKEN does not trigger new workflows, and this
-# workflow only reacts to the pull_request_target "closed" event, so its own tag/commit push
+# workflow only reacts to the pull_request "closed" event, so its own tag/commit push
 # cannot re-run it.
 #
 # No concurrency group (GitHub keeps only one pending run, cancelling back-to-back merges):
 # the retry loop re-syncs origin/main and re-bumps whenever our push loses the race.
+#
+# pull_request, not pull_request_target: GitHub blocks the latter on public repositories by
+# default. A PR from a fork gets a read-only token here, so merging one fails at the push and
+# releases nothing; the next merged PR from this repository releases it.
 name: Version bump
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
     branches: [main]
 
@@ -26,8 +30,8 @@ jobs:
     if: github.event.pull_request.merged == true && !contains(github.event.pull_request.labels.*.name, 'skip-release')
     steps:
       - name: Check out main
-        # Never check out the PR head: pull_request_target runs with a write token,
-        # so we only ever build/tag this repository's trusted main branch.
+        # Never check out the PR head: this job has a write token, so we only ever
+        # build/tag this repository's trusted main branch.
         uses: actions/checkout@v5
         with:
           ref: main
