@@ -89,16 +89,16 @@
     "maxTokens": {
       "type": "number",
       "title": "Max tokens",
-      "description": "Output cap for one optimizer completion (128-2048).",
+      "description": "Output cap for one optimizer completion (128-32000). Thinking tokens count toward it; a small cap cuts long drafts off.",
       "required": false,
-      "default": 2048
+      "default": 16000
     },
     "timeoutMs": {
       "type": "number",
       "title": "Timeout (ms)",
-      "description": "Time limit for one optimizer completion (1000-30000).",
+      "description": "Time limit for one optimizer completion (1000-300000).",
       "required": false,
-      "default": 30000
+      "default": 120000
     },
     "maxRounds": {
       "type": "number",

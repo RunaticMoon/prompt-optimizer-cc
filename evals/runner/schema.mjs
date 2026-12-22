@@ -31,9 +31,11 @@ export const GUIDANCE_PROFILES = [
   'fable-5-2',
   'fable-5-1',
   'fable-5',
+  'opus-5-6',
   'opus-5-5',
   'opus-5',
   'opus-4-8',
+  'sonnet-5-6',
   'sonnet-5-5',
   'sonnet-5',
   'haiku-5-5',
@@ -245,11 +247,11 @@ export function validateCase(value, { file = null, split = null } = {}) {
     maxRounds: check.integer(value.settings.maxRounds, 'settings.maxRounds', { min: 1, max: 5 }),
     maxTokens: check.integer(value.settings.maxTokens, 'settings.maxTokens', {
       min: 128,
-      max: 2048,
+      max: 32000,
     }),
     timeoutMs: check.integer(value.settings.timeoutMs, 'settings.timeoutMs', {
       min: 1000,
-      max: 30000,
+      max: 300000,
     }),
     cache: check.boolean(value.settings.cache, 'settings.cache'),
   }

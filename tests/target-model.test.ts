@@ -39,6 +39,12 @@ describe('normalizeTargetModel — allowlisted profiles', () => {
     ['claude-haiku-5-5-20261001', 'claude-haiku-5-5', 'haiku-5-5'],
     ['claude-haiku-5-5-20261001[1m]', 'claude-haiku-5-5', 'haiku-5-5'],
     ['Haiku 5.5', 'claude-haiku-5-5', 'haiku-5-5'],
+    ['claude-opus-5-6', 'claude-opus-5-6', 'opus-5-6'],
+    ['claude-opus-5-6-20261201[1m]', 'claude-opus-5-6', 'opus-5-6'],
+    ['Opus 5.6', 'claude-opus-5-6', 'opus-5-6'],
+    ['claude-sonnet-5-6', 'claude-sonnet-5-6', 'sonnet-5-6'],
+    ['claude-sonnet-5-6[1m]', 'claude-sonnet-5-6', 'sonnet-5-6'],
+    ['Sonnet 5.6', 'claude-sonnet-5-6', 'sonnet-5-6'],
   ]
 
   for (const [input, id, profile] of cases) {
@@ -53,9 +59,11 @@ describe('normalizeTargetModel — allowlisted profiles', () => {
         'fable-5-2',
         'fable-5-1',
         'fable-5',
+        'opus-5-6',
         'opus-5-5',
         'opus-5',
         'opus-4-8',
+        'sonnet-5-6',
         'sonnet-5-5',
         'sonnet-5',
         'haiku-5-5',
@@ -81,7 +89,8 @@ describe('normalizeTargetModel — aliases without a version', () => {
 describe('normalizeTargetModel — valid grammar outside the allowlist', () => {
   const cases: ReadonlyArray<[input: string, id: string]> = [
     ['claude-haiku-4-5-20251001', 'claude-haiku-4-5'],
-    ['claude-opus-5-6', 'claude-opus-5-6'],
+    ['claude-opus-5-7', 'claude-opus-5-7'],
+    ['claude-sonnet-5-7', 'claude-sonnet-5-7'],
     ['claude-sonnet-4-6', 'claude-sonnet-4-6'],
     ['opus-5-50', 'claude-opus-5-50'],
     ['fable-7-2', 'claude-fable-7-2'],

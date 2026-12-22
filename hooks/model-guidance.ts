@@ -51,7 +51,7 @@ export const QUICK_GUIDANCE: string = COMMON_GUIDANCE.replace(OPTIONAL_DETAIL_RU
 /** Shared policy with the standard-only decision rule. */
 export const STANDARD_GUIDANCE: string = COMMON_GUIDANCE.replace(OPTIONAL_DETAIL_RULE, STANDARD_DETAIL_RULE)
 
-// 근거: DESIGN-model-guidance §4.10 — F52 「Approvals」·「Keep caution from piling up」·「Say who owns the code」·「Finish the whole task」·「Make reports easy to follow」·「Review instructions written for earlier models」·「Safeguard refusals」.
+// 근거: DESIGN-model-guidance §4.10 — F52 「Approvals」·「Keep caution from piling up」·「Say who owns the code」·「Finish the whole task」·「Make reports easy to follow」·「Review prompts and harnesses designed for earlier models」·「Safeguard refusals」.
 const FABLE_5_2_GUIDANCE = [
   '- “계속”·“진행해” 같은 짧은 승인 답은 최근 대화에서 확인된 동작과 대상을 그대로 승인하는 구체적 문장으로 바꾼다. 대상이 불분명하면 묻고 승인 범위를 넓히지 않는다.',
   '- 승인·금지 조건은 적용되는 동작을 정확히 적고, 사용자가 밝힌 예외·이미 승인한 단계·승인 없이 해도 되는 단계는 별도 줄이 아니라 그 조건 안에 함께 적는다.',
@@ -80,6 +80,16 @@ const FABLE_5_GUIDANCE = [
   '- 최종 설명은 결과를 먼저 말하고 필요한 근거를 완전한 문장으로 전달하도록 요청에 맞춘다. 짧게 만든다는 이유로 불명확한 약어나 조각 문장을 강제하지 않는다.',
 ].join('\n')
 
+// 근거: DESIGN-model-guidance §4.12 — O56 「Reduce unnecessary check-ins」·「Keep research focused」·「Ask for full detail in written work」·「Keep replies within a word limit」·「Have the model work out calculations」·「Ask for more polished visual work」·「Ask for time estimates」·「Handle safeguard refusals」.
+const OPUS_5_6_GUIDANCE = [
+  '- 사용자가 이미 승인한 단계는 다시 묻지 않게 적고, 사소한 부작용은 멈추지 말고 끝에 보고하게 한다. 심각한 피해가 날 수 있는 단계의 사전 확인과 사용자가 정한 승인 조건은 유지한다.',
+  '- 코딩이 아닌 조사·문서 작업은 답할 질문과 확인할 자료를 좁혀 적고, 찾은 중요한 사실은 최종 답에 빠짐없이 담게 한다. 코드 작업에는 읽는 양을 줄이라는 조건을 붙이지 않는다.',
+  '- 법률 검토처럼 빠짐없는 기록이 필요하다고 확인된 글은 분량 목표 없이 모든 항목을 본문에 담고 요약만 짧게 쓰게 한다. 그 밖의 글에는 상세 요구를 새로 붙이지 않는다.',
+  '- 사용자가 글자·단어 수 상한을 주면 넘기지 말아야 할 상한으로 적는다. 숫자만 답하라는 계산은 단계별로 계산하거나 도구로 확인한 뒤 숫자만 답하게 한다.',
+  '- 시각 결과물의 완성도를 원한다고 확인되면 보기 좋게 다듬어 달라고 적되 색상·기능을 만들지 않는다. 소요 시간을 물으면 확인된 작업 주체(사람인지 모델인지)를 적는다.',
+  '- 응답에 사고 과정을 그대로 쓰라는 요구는 결론의 근거와 확인한 사항을 설명하라는 요구로 바꾼다.',
+].join('\n')
+
 // 근거: DESIGN-model-guidance §4.4 — O5 「작성된 산출물의 길이」·「작업 범위와 과도한 검증」·「자기 수정」, O55 「멀티 앱 워크플로에서 컨텍스트 탐색」·「사용자 메시지에서 붙여넣은 텍스트 표시」(자료 경계 원칙만; 랜덤 태그 프로토콜·메인 시스템 변경 제외).
 const OPUS_5_5_GUIDANCE = [
   '- 글·보고서는 요청한 내용을 빠짐없이 담되 중복 요약과 빈 절을 늘리지 않도록, 알려진 분량과 결과물 형식을 구체화한다.',
@@ -104,6 +114,16 @@ const OPUS_4_8_GUIDANCE = [
   '- 디자인 요청에 이미 주어진 색상·서체·참고 화면·대상 사용자가 있으면 명시한다. 특정 미학을 임의로 선택하거나 가이드의 예시 팔레트를 복사하지 않는다.',
 ].join('\n')
 
+// 근거: DESIGN-model-guidance §4.13 — S56 「Limit questions and unrequested changes」·「Limit long web research」·「Ask for complete final reports」·「Review formatting instructions」·「Restore missing citations」·「Handle safeguard refusals」.
+const SONNET_5_6_GUIDANCE = [
+  '- 변경은 요청을 온전히 이루는 최소 범위로 적고, 그에 꼭 필요한 작은 수정은 범위에 포함한다. 그 밖의 변경이나 다른 사람에게 보내는 메시지는 실행하지 말고 제안만 하게 한다. 질문만 한 요청은 답만 하고 아무것도 바꾸지 않게 적는다.',
+  '- 결과를 바꾸지 않는 사소한 세부는 합리적으로 골라 계속 진행하고 고른 내용을 보고하게 한다. 되돌리기 어렵거나 승인받지 않은 위험한 단계 전에는 확인하게 한다.',
+  '- 웹 조사는 답할 항목을 나눠 적고 항목마다 좋은 출처가 확보되면 답을 쓰게 한다. 이미 확인한 사실의 반복 확인이나 임의의 시간 제한은 넣지 않는다.',
+  '- 작업 보고에는 바꾼 내용 전부와 실패·가정·읽거나 시험하지 못한 것을 담고, 결과로 확인한 것만 사실로 쓰게 한다.',
+  '- 서식 지시는 글자 그대로 따르므로 사용자가 말한 서식만 적용 범위와 함께 적고 포괄적인 서식 금지를 만들지 않는다. 마크업 금지와 출처 표기가 함께 필요하면 출처 표기는 예외라고 적는다.',
+  '- 응답에 사고 과정을 그대로 쓰라는 요구는 결론의 근거와 확인한 사항을 설명하라는 요구로 바꾼다.',
+].join('\n')
+
 // 근거: DESIGN-model-guidance §4.7 — S55 「주도성과 범위 조정」·「채팅 및 지식 작업에서의 도구 사용」·「코딩 작업에서의 검증」.
 const SONNET_5_5_GUIDANCE = [
   '- 아이디어·대안·계획을 원하면 그 결과물에서 멈추는 요청으로 적는다. 변경을 요청했다면 요청한 동작 전체와 완료 조건을 명시한다.',
@@ -120,12 +140,13 @@ const SONNET_5_GUIDANCE = [
   '- 디자인 요청의 참고 자료와 기존 시각 규칙은 보존한다. 사용자가 주지 않은 색상·서체·레이아웃을 새 요구사항으로 만들지 않는다.',
 ].join('\n')
 
-// 근거: DESIGN-model-guidance §4.11 — H55 「Accurate search results」·「Prevent early stopping in long agent prompts」·「Tell coding agents to verify their changes」·「Use adaptive thinking with JSON output and your own tools」.
+// 근거: DESIGN-model-guidance §4.11 — H55 「Accurate search results」·「Prevent early stopping in long agent prompts」·「Tell coding agents to verify their changes」·「Use adaptive thinking with JSON output and your own tools」·「Safeguard refusals」.
 const HAIKU_5_5_GUIDANCE = [
   '- 기록·직책·가격·버전·규칙·“최신”처럼 바뀔 수 있는 사실의 질문은 답하기 전에 현재 출처를 검색해 확인하도록 적고, 답이 지역에 따라 다르면 확인된 국가·지역을 검색 조건에 넣는다. 바뀌지 않는 사실에는 검색 조건을 붙이지 않고 모든 질문에 무조건 검색하라고 쓰지 않는다.',
   '- 요청한 작업 전체가 끝나고 확인될 때까지 진행하고 사용자 없이는 진행할 수 없거나 위험한 단계 전에만 멈추도록 완료 조건을 적는다. 요청하지 않은 기능·문서·리팩터링은 끝에 제안만 하게 한다.',
   '- 실행·빌드·타입 검사가 가능한 코드 변경은 그 변경을 실제로 실행하는 검사를 완료 기준으로 쓴다. 문법 검사나 시작하지 못한 검사는 통과로 보지 않고, 못 한 검사는 무엇을 왜 못 했는지 보고하게 한다.',
   '- JSON 출력과 조회가 함께 필요하면 JSON 형식은 최종 답에만 적용하고 필요한 조회를 먼저 하도록 적는다.',
+  '- 응답에 사고 과정을 그대로 쓰라는 요구는 결론의 근거와 확인한 사항을 설명하라는 요구로 바꾼다.',
 ].join('\n')
 
 /** One independent add-on block per profile; `common` adds nothing. Frozen so callers cannot mutate it. */
@@ -134,9 +155,11 @@ export const MODEL_GUIDANCE: Readonly<Record<GuidanceProfile, string>> = Object.
   'fable-5-2': FABLE_5_2_GUIDANCE,
   'fable-5-1': FABLE_5_1_GUIDANCE,
   'fable-5': FABLE_5_GUIDANCE,
+  'opus-5-6': OPUS_5_6_GUIDANCE,
   'opus-5-5': OPUS_5_5_GUIDANCE,
   'opus-5': OPUS_5_GUIDANCE,
   'opus-4-8': OPUS_4_8_GUIDANCE,
+  'sonnet-5-6': SONNET_5_6_GUIDANCE,
   'sonnet-5-5': SONNET_5_5_GUIDANCE,
   'sonnet-5': SONNET_5_GUIDANCE,
   'haiku-5-5': HAIKU_5_5_GUIDANCE,

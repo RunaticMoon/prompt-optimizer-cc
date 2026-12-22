@@ -349,7 +349,7 @@ export type PassReason =
   | 'smart-continuation'
   /** The text is a refined draft this plugin already delivered in this session. */
   | 'already-optimized'
-  /** The text is the original whose optimization the person just cancelled. */
+  /** The text is the original of a run that was just cancelled, or restored after its first round failed. */
   | 'cancelled-original'
 
 /**
@@ -397,7 +397,7 @@ export interface SubmissionFacts {
   delivered?: boolean
   /**
    * The text is the original of the run the person just cancelled (Esc or
-   * `/optimize cancel`). Its next submission is sent as-is, once, even when the
+   * `/optimize cancel`), or of a run whose first round failed. Its next submission is sent as-is, once, even when the
    * restore's permit was refused or carries the box's paste-chip view.
    */
   cancelled?: boolean
@@ -614,8 +614,8 @@ export const DEFAULT_CONFIG: OptimizerConfig = {
   rawPrefix: '>> ',
   uiMode: 'auto',
   model: 'sonnet',
-  maxTokens: 2048,
-  timeoutMs: 30000,
+  maxTokens: 16000,
+  timeoutMs: 120000,
   maxRounds: 5,
   contextTurns: 4,
   contextMaxChars: 6000,
@@ -626,11 +626,16 @@ export const DEFAULT_CONFIG: OptimizerConfig = {
 /** Effort sent with every optimizer completion. */
 export const DEFAULT_EFFORT = 'low'
 
-/** Allowed `maxTokens` range. */
-export const MAX_TOKENS_RANGE = { min: 128, max: 2048 } as const
+/**
+ * Allowed `maxTokens` range. Current models always think, and the thinking counts
+ * toward this cap together with a draft that must repeat the whole original, so a
+ * small cap truncates the JSON reply. The host takes up to 64000 or the model's
+ * own output limit, whichever is lower.
+ */
+export const MAX_TOKENS_RANGE = { min: 128, max: 32000 } as const
 
 /** Allowed `timeoutMs` range. */
-export const TIMEOUT_MS_RANGE = { min: 1000, max: 30000 } as const
+export const TIMEOUT_MS_RANGE = { min: 1000, max: 300000 } as const
 
 /** Allowed `maxRounds` range. */
 export const MAX_ROUNDS_RANGE = { min: 1, max: 5 } as const
@@ -698,9 +703,11 @@ export type GuidanceProfile =
   | 'fable-5-2'
   | 'fable-5-1'
   | 'fable-5'
+  | 'opus-5-6'
   | 'opus-5-5'
   | 'opus-5'
   | 'opus-4-8'
+  | 'sonnet-5-6'
   | 'sonnet-5-5'
   | 'sonnet-5'
   | 'haiku-5-5'

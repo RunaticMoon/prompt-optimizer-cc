@@ -12,6 +12,8 @@
 > 프로젝트 자료는 작업당 한 번 읽는 제한된 스냅샷에 포함한다. 서브에이전트 탐색, 원래 작업의 실행, 용어집·ADR 자동 쓰기는 하지 않는다. 질문과 구체화의 실제 품질은 `docs/smoke.md`의 의미 평가로 별도 확인하며, 문자열·mock 테스트 통과로 입증하지 않는다. 여섯 참고 자료와 적용 차이는 `README.md`의 출처에 정리했다.
 >
 > 2026-11-10 갱신(GUID-AE0A): 공식 가이드가 새로 다룬 Fable 5.2/Mythos 5.2(`fable-5-2`)와 Haiku 5.5(`haiku-5-5`)를 프로필로 추가했다. 런타임 문구는 §4.10·§4.11, 모델 ID 매핑은 §5, 출처 표기는 §2.3에 반영했다.
+>
+> 2026-12-22 갱신: 공식 가이드가 새로 다룬 Opus 5.6(`opus-5-6`)과 Sonnet 5.6(`sonnet-5-6`)을 프로필로 추가했다(§4.12·§4.13). Haiku 5.5에는 사고 과정 요구를 근거 설명 요구로 바꾸는 한 줄을 더했다(§4.11). 옵티마이저 호출의 출력·시간 한도도 현재 모델의 상시 thinking에 맞춰 늘렸다(§4.9).
 
 ## 1. 요구와 완료 기준
 
@@ -57,7 +59,7 @@
 
 ### 2.3 문서 출처 표기
 
-아래 약칭은 `/home/ubuntu/dev/cc-mods-ref/omfc-9a09/`에 제공된 원문을 가리킨다. 단 F52·H55는 로컬 사본 없이 2026-11-10에 공식 영문 페이지만 확인했고, 한국어 페이지는 확인하지 않았다. 원문 전체를 제품에 포함하거나 실행 중 다운로드하지 않는다.
+아래 약칭은 `/home/ubuntu/dev/cc-mods-ref/omfc-9a09/`에 제공된 원문을 가리킨다. 단 F52·H55는 2026-11-10, O56·S56은 2026-12-22에 로컬 사본 없이 공식 영문 페이지만 확인했고(F52·H55도 2026-12-22에 다시 확인), 한국어 페이지는 확인하지 않았다. 원문 전체를 제품에 포함하거나 실행 중 다운로드하지 않는다.
 
 | 약칭 | 원문 및 공식 문서 |
 | --- | --- |
@@ -65,9 +67,11 @@
 | F52 | [Fable 5.2](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2)(영문 페이지만 확인) |
 | F51 | `prompting-fable-5-1.ko.md`, [Fable 5.1](https://platform.claude.com/docs/ko/build-with-claude/prompt-engineering/prompting-claude-fable-5-1) |
 | F5 | `prompting-fable-5.ko.md`, [Fable 5](https://platform.claude.com/docs/ko/build-with-claude/prompt-engineering/prompting-claude-fable-5) |
+| O56 | [Opus 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6)(영문 페이지만 확인) |
 | O55 | `prompting-opus-5-5.ko.md`, [Opus 5.5](https://platform.claude.com/docs/ko/build-with-claude/prompt-engineering/prompting-claude-opus-5-5) |
 | O5 | `prompting-opus-5.ko.md`, [Opus 5](https://platform.claude.com/docs/ko/build-with-claude/prompt-engineering/prompting-claude-opus-5) |
 | O48 | `prompting-opus-4-8.ko.md`, [Opus 4.8](https://platform.claude.com/docs/ko/build-with-claude/prompt-engineering/prompting-claude-opus-4-8) |
+| S56 | [Sonnet 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6)(영문 페이지만 확인) |
 | S55 | `prompting-sonnet-5-5.ko.md`, [Sonnet 5.5](https://platform.claude.com/docs/ko/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5) |
 | S5 | `prompting-sonnet-5.ko.md`, [Sonnet 5](https://platform.claude.com/docs/ko/build-with-claude/prompt-engineering/prompting-claude-sonnet-5) |
 | H55 | [Haiku 5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5)(영문 페이지만 확인) |
@@ -227,13 +231,13 @@ Haiku 4.5에는 개별 문자열을 만들지 않는다. Haiku 4.5는 `common`�
 | 추가 파일 최대인 system 총량 (`GUIDANCE_SYSTEM_MAX_CHARS`) | 9400자 |
 | prompt + system 총량 (`MAX_REQUEST_CHARS`) | 18000자(보존할 입력만으로 초과하는 예외는 아래 참고) |
 
-시스템 상한은 `1300 + 2400 + 800 + 700 + 200 = 5400`, 추가 파일 포함 시 `5400 + 4000 = 9400`이다. 이 문서의 과거 지침 초안 길이가 아니라 현재 코드의 각 문자열과 모든 프로필의 조립 결과를 측정해 검증한다. 요구사항 구체화 지침을 담도록 문자 예산을 늘렸으며, effort `low`, 현재 completion 타임아웃 30000ms와 모델 감지 타임아웃 500ms는 유지한다.
+시스템 상한은 `1300 + 2400 + 800 + 700 + 200 = 5400`, 추가 파일 포함 시 `5400 + 4000 = 9400`이다. 이 문서의 과거 지침 초안 길이가 아니라 현재 코드의 각 문자열과 모든 프로필의 조립 결과를 측정해 검증한다. 요구사항 구체화 지침을 담도록 문자 예산을 늘렸으며, effort `low`와 모델 감지 타임아웃 500ms는 유지한다.
 
 초기 라운드에서 dialogue/draft/instruction이 없고, 태그·`refinement_round`·마지막 JSON 요청문의 실제 길이를 `W`라 하면 최대 원문 6000 + context 6000 + system 5400 + W = **17400 + W자**다. extra 4000을 모두 쓰면 **21400 + W자**여서 context 절삭이 필요할 수 있다. 시스템이 상한까지 찬 경우 context를 `2600 - W`자 이하로 줄이면 18000자 안에 들어간다. 래퍼를 고정 200자로 가정하지 않고 `buildModelRequest` 결과의 실제 길이를 확인한다.
 
 18000 제한은 **절대 보장 아님**: 오래된 dialogue, context 꼬리, 이전 생성 draft 순으로 줄이지만 원문·최신 질문과 답변·instruction은 보존한다. 이 보존 대상과 system·래퍼만으로 초과하면 초과값을 반환한다(`tests/model.test.ts`의 원문·최신 결정 보존 계약). 테스트는 (a) 보존 대상만으로 예산 안이면 전체가 18000 이하, (b) 이미 초과하면 보존 대상이 유지되는지로 나눠 검증한다. context.text의 기본 총량은 6000자이며 저장소 근거 최대 3000자와 memory 최대 2000자를 그 안에 포함하고 별도 가산하지 않는다.
 
-상수 텍스트는 런타임에서 중간을 잘라 쓰지 않는다. 공통/각 프로필의 길이를 테스트로 제한하며 초과하면 문구를 편집한다. 모델 감지 원문은 system에 넣지 않아 임의 모델 문자열 길이가 예산이나 지시 권한에 영향을 주지 않게 한다. 당시 설계는 출력 기본값 `maxTokens=1024`를 유지했다. 이후 요구사항 구체화 변경에서는 기본값을 `2048`로 늘렸으며, 긴 생성 초안의 출력 한도는 여전히 유한하다.
+상수 텍스트는 런타임에서 중간을 잘라 쓰지 않는다. 공통/각 프로필의 길이를 테스트로 제한하며 초과하면 문구를 편집한다. 모델 감지 원문은 system에 넣지 않아 임의 모델 문자열 길이가 예산이나 지시 권한에 영향을 주지 않게 한다. 당시 설계는 출력 기본값 `maxTokens=1024`를 유지했다. 이후 요구사항 구체화 변경에서 `2048`로, 2026-12-22에 `16000`(최대 32000)으로 늘렸다. 현재 모델은 thinking을 끌 수 없고 thinking이 출력 한도에 포함돼, 긴 원문에서 JSON 응답이 잘렸기 때문이다(`docs/smoke.md` §2.2). completion 타임아웃도 30000ms에서 120000ms(최대 300000ms)로 늘렸다. 출력 한도는 여전히 유한하다.
 
 ### 4.10 fable-5-2 — Fable 5.2 및 Mythos 5.2
 
@@ -246,9 +250,9 @@ Haiku 4.5에는 개별 문자열을 만들지 않는다. Haiku 4.5는 `common`�
 - 응답에 사고 과정을 그대로 쓰라는 요구는 결론의 근거와 확인한 사항을 설명하라는 요구로 바꾼다.
 ```
 
-근거: 1 F52 「Approvals」, 2 「Approvals」「Keep caution from piling up」(예외를 규칙 안에 적고 승인이 필요 없는 단계를 명시), 3 「Say who owns the code」, 4 「Finish the whole task」(일반 장애와 의도적 차단의 구분만), 5 「Make reports easy to follow」「Review instructions written for earlier models」(문체 규칙), 6 「Safeguard refusals」(reasoning_extraction).
+근거: 1 F52 「Approvals」, 2 「Approvals」「Keep caution from piling up」(예외를 규칙 안에 적고 승인이 필요 없는 단계를 명시), 3 「Say who owns the code」, 4 「Finish the whole task」(일반 장애와 의도적 차단의 구분만), 5 「Make reports easy to follow」「Review prompts and harnesses designed for earlier models」(문체 규칙), 6 「Safeguard refusals」(reasoning_extraction).
 
-제외: effort 보정(「Calibrate effort」), 사고 과정 표시·progress-update 블록·턴 단위 리마인더(「Keep users informed during long turns」), 서브에이전트 도구 설명(「Set expectations for subagents」), prefix 검사·보존 사고·하네스 히스토리 편집·하네스가 쓰는 토큰 예산(「Review instructions written for earlier models」), “그 답을 완료로 간주” 문구(같은 절), 거부 카테고리와 검증 프로그램(「Safeguard refusals」)은 API·하네스 설정이거나 대화 히스토리 변경이라 제외한다.
+제외: effort 보정(「Calibrate effort」), 사고 과정 표시·progress-update 블록·턴 단위 리마인더(「Keep users informed during long turns」), 서브에이전트 도구 설명(「Set expectations for subagents」), prefix 검사·보존 사고·하네스 히스토리 편집·하네스가 쓰는 토큰 예산(「Review prompts and harnesses designed for earlier models」), “그 답을 완료로 간주” 문구(같은 절), 거부 카테고리와 검증 프로그램(「Safeguard refusals」)은 API·하네스 설정이거나 대화 히스토리 변경이라 제외한다.
 
 ### 4.11 haiku-5-5 — Haiku 5.5
 
@@ -257,11 +261,42 @@ Haiku 4.5에는 개별 문자열을 만들지 않는다. Haiku 4.5는 `common`�
 - 요청한 작업 전체가 끝나고 확인될 때까지 진행하고 사용자 없이는 진행할 수 없거나 위험한 단계 전에만 멈추도록 완료 조건을 적는다. 요청하지 않은 기능·문서·리팩터링은 끝에 제안만 하게 한다.
 - 실행·빌드·타입 검사가 가능한 코드 변경은 그 변경을 실제로 실행하는 검사를 완료 기준으로 쓴다. 문법 검사나 시작하지 못한 검사는 통과로 보지 않고, 못 한 검사는 무엇을 왜 못 했는지 보고하게 한다.
 - JSON 출력과 조회가 함께 필요하면 JSON 형식은 최종 답에만 적용하고 필요한 조회를 먼저 하도록 적는다.
+- 응답에 사고 과정을 그대로 쓰라는 요구는 결론의 근거와 확인한 사항을 설명하라는 요구로 바꾼다.
 ```
 
-근거: 1 H55 「Accurate search results」, 2 「Prevent early stopping in long agent prompts」, 3 「Tell coding agents to verify their changes」, 4 「Use adaptive thinking with JSON output and your own tools」(프롬프트 한 줄만).
+근거: 1 H55 「Accurate search results」, 2 「Prevent early stopping in long agent prompts」, 3 「Tell coding agents to verify their changes」, 4 「Use adaptive thinking with JSON output and your own tools」(프롬프트 한 줄만), 5 「Safeguard refusals」(reasoning_extraction).
 
 제외: 날짜 주입(「Accurate search results」), 턴 중 사용자 메시지(「Mid-turn user messages」), 챗봇의 시스템 프롬프트 준수(「Keep chatbots to their system prompt」), thinking on/off와 xhigh 빈 응답 처리(「Use effort to control thinking」), 거부 카테고리와 검증 프로그램(「Safeguard refusals」)은 API·하네스 설정이라 제외한다.
+
+### 4.12 opus-5-6 — Opus 5.6
+
+```text
+- 사용자가 이미 승인한 단계는 다시 묻지 않게 적고, 사소한 부작용은 멈추지 말고 끝에 보고하게 한다. 심각한 피해가 날 수 있는 단계의 사전 확인과 사용자가 정한 승인 조건은 유지한다.
+- 코딩이 아닌 조사·문서 작업은 답할 질문과 확인할 자료를 좁혀 적고, 찾은 중요한 사실은 최종 답에 빠짐없이 담게 한다. 코드 작업에는 읽는 양을 줄이라는 조건을 붙이지 않는다.
+- 법률 검토처럼 빠짐없는 기록이 필요하다고 확인된 글은 분량 목표 없이 모든 항목을 본문에 담고 요약만 짧게 쓰게 한다. 그 밖의 글에는 상세 요구를 새로 붙이지 않는다.
+- 사용자가 글자·단어 수 상한을 주면 넘기지 말아야 할 상한으로 적는다. 숫자만 답하라는 계산은 단계별로 계산하거나 도구로 확인한 뒤 숫자만 답하게 한다.
+- 시각 결과물의 완성도를 원한다고 확인되면 보기 좋게 다듬어 달라고 적되 색상·기능을 만들지 않는다. 소요 시간을 물으면 확인된 작업 주체(사람인지 모델인지)를 적는다.
+- 응답에 사고 과정을 그대로 쓰라는 요구는 결론의 근거와 확인한 사항을 설명하라는 요구로 바꾼다.
+```
+
+근거: 1 O56 「Reduce unnecessary check-ins」, 2 「Keep research focused」(코딩에는 적용하지 말라는 주의 포함), 3 「Ask for full detail in written work」, 4 「Keep replies within a word limit」「Have the model work out calculations」, 5 「Ask for more polished visual work」「Ask for time estimates」, 6 「Handle safeguard refusals」.
+
+제외: effort 보정(「Calibrate effort」), 진행 상황 표시(「Ask for progress updates」), 느린 명령의 병렬 실행 리마인더(「Speed up slow commands」), 캐시·컴팩션 설정(「Use the 1-hour cache for long commands」「Leave room for compaction summaries」), 거부를 모델에 알리는 히스토리 편집(「Tell the model about a refusal」)은 API·하네스 설정이라 제외한다. 상시 문체·목록 서식 규칙(「Make writing easier to follow」「Keep quotes and code blocks under their bullets」)은 시스템 프롬프트에 둘 규칙이고 사용자가 말하지 않은 서식 요구를 만들게 되어 제외한다.
+
+### 4.13 sonnet-5-6 — Sonnet 5.6
+
+```text
+- 변경은 요청을 온전히 이루는 최소 범위로 적고, 그에 꼭 필요한 작은 수정은 범위에 포함한다. 그 밖의 변경이나 다른 사람에게 보내는 메시지는 실행하지 말고 제안만 하게 한다. 질문만 한 요청은 답만 하고 아무것도 바꾸지 않게 적는다.
+- 결과를 바꾸지 않는 사소한 세부는 합리적으로 골라 계속 진행하고 고른 내용을 보고하게 한다. 되돌리기 어렵거나 승인받지 않은 위험한 단계 전에는 확인하게 한다.
+- 웹 조사는 답할 항목을 나눠 적고 항목마다 좋은 출처가 확보되면 답을 쓰게 한다. 이미 확인한 사실의 반복 확인이나 임의의 시간 제한은 넣지 않는다.
+- 작업 보고에는 바꾼 내용 전부와 실패·가정·읽거나 시험하지 못한 것을 담고, 결과로 확인한 것만 사실로 쓰게 한다.
+- 서식 지시는 글자 그대로 따르므로 사용자가 말한 서식만 적용 범위와 함께 적고 포괄적인 서식 금지를 만들지 않는다. 마크업 금지와 출처 표기가 함께 필요하면 출처 표기는 예외라고 적는다.
+- 응답에 사고 과정을 그대로 쓰라는 요구는 결론의 근거와 확인한 사항을 설명하라는 요구로 바꾼다.
+```
+
+근거: 1·2 S56 「Limit questions and unrequested changes」, 3 「Limit long web research」, 4 「Ask for complete final reports」, 5 「Review formatting instructions」「Restore missing citations」, 6 「Handle safeguard refusals」.
+
+제외: effort 보정과 thinking 이전(「Calibrate effort」「Migrate from thinking off」), 진행 상황 표시(「Ask for progress updates」), 컴퓨터 사용·웹페이지 편집의 도구 호출 방식(「Reduce pauses in computer use」「Speed up webpage edits」), 메모리·컴팩션(「Save progress to memory」「Use compaction on long tasks」), 제거된 도구 처리(「Reduce calls to removed tools」), 시스템 프롬프트 규칙 강조(「Reinforce system prompt rules」)는 API·하네스 설정이라 제외한다.
 
 ## 5. 결정 c — 모델 식별
 
@@ -282,14 +317,16 @@ Haiku 4.5에는 개별 문자열을 만들지 않는다. Haiku 4.5는 `common`�
 | `claude-fable-5-1`, `Claude Fable 5.1` | `claude-fable-5-1` | fable-5-1 / matched |
 | `claude-mythos-5-1` | `claude-mythos-5-1` | fable-5-1 / matched |
 | `claude-fable-5`, `claude-mythos-5` | 해당 정식 키 | fable-5 / matched |
+| `claude-opus-5-6[1m]`, `Opus 5.6` | `claude-opus-5-6` | opus-5-6 / matched |
 | `claude-opus-5-5[1m]`, `Opus 5.5` | `claude-opus-5-5` | opus-5-5 / matched |
 | `claude-opus-5-5-20260901[1m]` | `claude-opus-5-5` | opus-5-5 / matched |
 | `claude-opus-5`, `Claude Opus 4.8` | 각각 `claude-opus-5`, `claude-opus-4-8` | opus-5, opus-4-8 / matched |
+| `claude-sonnet-5-6[1m]`, `Sonnet 5.6` | `claude-sonnet-5-6` | sonnet-5-6 / matched |
 | `claude-sonnet-5-5`, `Sonnet 5` | 각각 정식 키 | sonnet-5-5, sonnet-5 / matched |
 | `claude-haiku-5-5[1m]`, `Haiku 5.5` | `claude-haiku-5-5` | haiku-5-5 / matched |
 | `claude-haiku-4-5-20251001` | `claude-haiku-4-5` | common / unlisted |
 | `opus`, `sonnet`, `haiku`, `fable`, `mythos`, `OPUS[1m]` | null | common / alias |
-| `claude-opus-5-6`, `claude-sonnet-4-6` | 각각 정식 키 | common / unlisted |
+| `claude-opus-5-7`, `claude-sonnet-4-6` | 각각 정식 키 | common / unlisted |
 | `opusplan`, `default`, `claude-opus-5-5-preview`, `foo-claude-opus-5-5`, `opus-5-50` | null 또는 유효 문법의 정식 키 | common / unknown 또는 unlisted |
 | `''`, 공백, null/undefined | null | common / empty |
 
@@ -345,8 +382,8 @@ context의 `## Target model` 섹션은 만들지 않는다. context는 참고 �
 // hooks/contracts.ts — D
 export type GuidanceProfile =
   | 'common' | 'fable-5-2' | 'fable-5-1' | 'fable-5'
-  | 'opus-5-5' | 'opus-5' | 'opus-4-8'
-  | 'sonnet-5-5' | 'sonnet-5' | 'haiku-5-5'
+  | 'opus-5-6' | 'opus-5-5' | 'opus-5' | 'opus-4-8'
+  | 'sonnet-5-6' | 'sonnet-5-5' | 'sonnet-5' | 'haiku-5-5'
 
 export type ModelResolutionReason =
   | 'matched' | 'alias' | 'unlisted' | 'unknown' | 'empty'
@@ -422,7 +459,7 @@ optional EnginePorts는 구형 테스트/호스트에서 감지 불가를 안전
 
 | 검증 묶음 | 필수 사례 |
 | --- | --- |
-| 정규화 | 표의 모든 9개 프로필, Mythos 3개, Haiku 2개(5.5 매핑·4.5 unlisted), 별칭 5개, 날짜/[1m] 조합, 대소문자/공백/표시명, 빈 값/non-string, unknown/new-version, 비슷한 prefix·suffix 오매칭 거절, raw 불변 |
+| 정규화 | 표의 모든 11개 프로필, Mythos 3개, Haiku 2개(5.5 매핑·4.5 unlisted), 별칭 5개, 날짜/[1m] 조합, 대소문자/공백/표시명, 빈 값/non-string, unknown/new-version, 비슷한 prefix·suffix 오매칭 거절, raw 불변 |
 | 감지 | 성공, 동기 throw, reject, never-resolve→500ms, 빈 문자열, 누락 포트, timer 실패, off에서는 0회 조회, 외부 취소, 늦은 성공/늦은 reject, 타이머/리스너 정리 |
 | 조립 | common 정확히 1회, 선택 모델 블록만 1회, common일 때 모델 블록 없음, extra 유무/공백, 최종 FIXED_CONTRACT 순서·역할 제한·JSON 키, raw 모델 미포함 |
 | 길이 | 공통 ≤2400, 각 모델 ≤800, 공통 제외 BASE ≤1300, 고정 계약 ≤700, system은 extra 없을 때 ≤5400·최대 extra 포함 ≤9400, 초기 최대 원문/context 및 extra 0/4000, 전체 요청 ≤18000, 오래된 dialogue → context → 이전 draft 절삭, 보존 대상만으로 초과하는 예외, 원문·최신 질문과 답변 불변 |
