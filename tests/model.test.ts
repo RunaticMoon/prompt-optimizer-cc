@@ -159,8 +159,8 @@ describe('buildModelRequest — request fields', () => {
     const built = buildModelRequest(workflow(), config(), 'SYSTEM')
     expect(built.model).toBe('sonnet')
     expect(built.effort).toBe('low')
-    expect(built.maxTokens).toBe(2048)
-    expect(built.timeoutMs).toBe(30000)
+    expect(built.maxTokens).toBe(16000)
+    expect(built.timeoutMs).toBe(120000)
   })
 })
 
@@ -943,9 +943,11 @@ const PROFILES: readonly GuidanceProfile[] = [
   'fable-5-2',
   'fable-5-1',
   'fable-5',
+  'opus-5-6',
   'opus-5-5',
   'opus-5',
   'opus-4-8',
+  'sonnet-5-6',
   'sonnet-5-5',
   'sonnet-5',
   'haiku-5-5',
@@ -1435,11 +1437,70 @@ describe('completeRewrite — failures', () => {
     expect(fake.forkCalls()).toBe(0)
   })
 
+  /** What the engine answers when the reply, thinking included, used `output_tokens`. */
+  const used = (output_tokens: number) => ({ ...FULL_USAGE, output_tokens })
+
+  test('names the output cap when it cut the JSON off', async () => {
+    // The host can report more tokens than the cap it was given.
+    for (const spent of [512, 1024]) {
+      const fake = fakeEngine(async () => ({ ...answered('{"draft":"잘린 초'), usage: used(spent) }))
+      const result = await completeRewrite(
+        fake.$, { ...request(), maxTokens: 512 }, new AbortController().signal,
+      )
+      expect(result).toMatchObject({ kind: 'failed', reason: 'invalid-json', usage: used(spent) })
+      if (result.kind === 'failed') {
+        expect(result.message).toContain('출력 한도(maxTokens 512)에서 잘렸습니다')
+        expect(result.message).toContain('prompt-optimizer.maxTokens')
+      }
+    }
+  })
+
+  test('names the output cap when thinking used all of it', async () => {
+    const arms: ModelCompleteResult[] = [
+      { isAnswered: false, reason: 'empty-reply', usage: used(512) },
+      { ...answered(' '), usage: used(512) },
+    ]
+    for (const answer of arms) {
+      const fake = fakeEngine(async () => answer)
+      const result = await completeRewrite(
+        fake.$, { ...request(), maxTokens: 512 }, new AbortController().signal,
+      )
+      expect(result).toMatchObject({ kind: 'failed', reason: 'empty-reply' })
+      if (result.kind === 'failed') expect(result.message).toContain('출력 한도(maxTokens 512)')
+    }
+  })
+
+  test('does not blame the output cap below it, or for a reply that parsed', async () => {
+    const run = (answer: ModelCompleteResult) =>
+      completeRewrite(
+        fakeEngine(async () => answer).$, { ...request(), maxTokens: 512 }, new AbortController().signal,
+      )
+    const below = await run({ ...answered('not json'), usage: used(511) })
+    expect(below).toMatchObject({ reason: 'invalid-json', message: '모델 응답이 올바른 JSON이 아닙니다' })
+    expect((await run({ ...answered('{"draft":"d"}'), usage: used(900) })).kind).toBe('ok')
+  })
+
+  test('names the time limit only when the caller did not abort', async () => {
+    const aborted: ModelCompleteResult = { isAnswered: false, reason: 'aborted', usage: ZERO_USAGE }
+    const timed = { ...request(), timeoutMs: 45000 }
+    const late = await completeRewrite(fakeEngine(async () => aborted).$, timed, new AbortController().signal)
+    expect(late).toMatchObject({ kind: 'failed', reason: 'aborted' })
+    if (late.kind === 'failed') {
+      expect(late.message).toContain('시간 제한(45초)')
+      expect(late.message).toContain('prompt-optimizer.timeoutMs')
+    }
+
+    const controller = new AbortController()
+    controller.abort()
+    const cut = await completeRewrite(fakeEngine(async () => aborted).$, timed, controller.signal)
+    expect(cut).toMatchObject({ reason: 'aborted', message: '옵티마이저 요청이 중단되었습니다' })
+  })
+
   test('reports every user-visible failure in Korean', async () => {
     const arms: Array<[ModelCompleteResult, string]> = [
       [
         { isAnswered: false, reason: 'aborted', usage: ZERO_USAGE },
-        '옵티마이저 요청이 중단되었습니다',
+        '옵티마이저 응답이 시간 제한(',
       ],
       [
         { isAnswered: false, reason: 'empty-reply', usage: ZERO_USAGE },

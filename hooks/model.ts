@@ -511,14 +511,32 @@ function describeApiError(result: { status: number | null; error: string }): str
 }
 
 /**
+ * The notice for a reply the output cap cut off, or `null` when the cap was not
+ * reached. The host reports no stop reason, so the generated token count is the
+ * only evidence; thinking counts toward it, and it can exceed the cap.
+ */
+function truncationNotice(request: ModelCompleteRequest, usage: ModelUsage): string | null {
+  const cap = request.maxTokens
+  if (cap === undefined || usage.output_tokens < cap) return null
+  return `모델 응답이 출력 한도(maxTokens ${cap})에서 잘렸습니다. /config에서 prompt-optimizer.maxTokens를 올리거나 요청을 나눠 주세요`
+}
+
+/** The notice for a call that was cut: the time limit, unless the caller aborted it. */
+function abortNotice(request: ModelCompleteRequest, signal: AbortSignal): string {
+  if (signal.aborted || request.timeoutMs === undefined) return '옵티마이저 요청이 중단되었습니다'
+  return `옵티마이저 응답이 시간 제한(${request.timeoutMs / 1000}초)을 넘겨 중단되었습니다. /config에서 prompt-optimizer.timeoutMs를 올리거나 요청을 나눠 주세요`
+}
+
+/**
  * Makes exactly one `$.model.complete` call and maps its outcome.
  *
  * A rejection (a bad model, a bad cap, an engine fault) becomes
  * `rejected` with the cause's message. A non-answer maps `aborted` and
  * `empty-reply` across, and any other API failure to `api-error`. An answer
  * with blank text is `empty-reply`; otherwise {@link parseReply} decides
- * between `ok`, `invalid-json` and `empty-draft`. Every arm carries `usage`,
- * zero-filled when the engine returned none.
+ * between `ok`, `invalid-json` and `empty-draft`. A failure that a setting
+ * caused (the output cap or the time limit) names that setting. Every arm
+ * carries `usage`, zero-filled when the engine returned none.
  */
 export async function completeRewrite(
   $: EnginePorts,
@@ -533,19 +551,20 @@ export async function completeRewrite(
   }
 
   const usage = normalizeUsage((result as { usage?: unknown }).usage)
+  const truncated = truncationNotice(request, usage)
 
   if (!result.isAnswered) {
     if (result.reason === 'aborted') {
-      return { kind: 'failed', reason: 'aborted', message: '옵티마이저 요청이 중단되었습니다', usage }
+      return { kind: 'failed', reason: 'aborted', message: abortNotice(request, signal), usage }
     }
     if (result.reason === 'empty-reply') {
-      return { kind: 'failed', reason: 'empty-reply', message: '모델이 텍스트를 반환하지 않았습니다', usage }
+      return { kind: 'failed', reason: 'empty-reply', message: truncated ?? '모델이 텍스트를 반환하지 않았습니다', usage }
     }
     return { kind: 'failed', reason: 'api-error', message: describeApiError(result), usage }
   }
 
   if (result.text.trim() === '') {
-    return { kind: 'failed', reason: 'empty-reply', message: '모델이 텍스트를 반환하지 않았습니다', usage }
+    return { kind: 'failed', reason: 'empty-reply', message: truncated ?? '모델이 텍스트를 반환하지 않았습니다', usage }
   }
 
   const parsed = parseReply(result.text)
@@ -556,7 +575,7 @@ export async function completeRewrite(
       message:
         parsed.reason === 'empty-draft'
           ? '모델 응답에 개선안이 없습니다'
-          : '모델 응답이 올바른 JSON이 아닙니다',
+          : truncated ?? '모델 응답이 올바른 JSON이 아닙니다',
       usage,
     }
   }

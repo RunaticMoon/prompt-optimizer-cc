@@ -302,10 +302,10 @@ describe('resolveConfig — refinementLevel', () => {
     }
   })
 
-  test('leaves the existing model, token, timeout and round defaults unchanged', () => {
+  test('keeps the model, token, timeout and round defaults', () => {
     expect(DEFAULT_CONFIG.model).toBe('sonnet')
-    expect(DEFAULT_CONFIG.maxTokens).toBe(2048)
-    expect(DEFAULT_CONFIG.timeoutMs).toBe(30000)
+    expect(DEFAULT_CONFIG.maxTokens).toBe(16000)
+    expect(DEFAULT_CONFIG.timeoutMs).toBe(120000)
     expect(DEFAULT_CONFIG.maxRounds).toBe(5)
   })
 })
@@ -330,8 +330,8 @@ describe('resolveConfig — numeric ranges', () => {
     min: number
     max: number
   }> = [
-    { key: 'maxTokens', min: 128, max: 2048 },
-    { key: 'timeoutMs', min: 1000, max: 30000 },
+    { key: 'maxTokens', min: 128, max: 32000 },
+    { key: 'timeoutMs', min: 1000, max: 300000 },
     { key: 'maxRounds', min: 1, max: 5 },
     { key: 'contextTurns', min: 0, max: 8 },
     { key: 'contextMaxChars', min: 0, max: 8000 },

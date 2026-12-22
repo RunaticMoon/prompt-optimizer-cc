@@ -2042,6 +2042,54 @@ describe('failure handling', () => {
     expect(state.bypass?.text).toBe('원문 요청')
   })
 
+  test('a failed pasted original is sent untouched when the restore lands as a paste chip', async () => {
+    // The permit carries the box's chip view while the Enter carries the
+    // expanded text; without the pass it would start the failed run again.
+    const placeholder = '글\n[Pasted text #2 +3 lines]'
+    const original = '글\n첫 번째 원문 줄\n두 번째 원문 줄\n세 번째 원문 줄'
+    let box = ''
+    const h = harness({
+      complete: async () => apiError(),
+      fill: input => {
+        box = input.text === original ? placeholder : input.text
+        return { isFilled: true, text: box, cursor: box.length }
+      },
+    })
+    h.ports.prompt.read = async () => ({ text: box, cursor: box.length })
+    h.controller.onSessionStart('sess-1')
+    await h.controller.onSubmit(h.ports, submit(original), 'pane')
+    await h.flush()
+    expect(box).toBe(placeholder)
+    expect(h.controller.getState().workflow).toBeNull()
+
+    expect(await h.controller.onSubmit(h.ports, submit(original), 'pane')).toEqual({ action: 'next', text: original })
+    expect(h.controller.getState().bypass).toBeNull()
+    expect(h.calls.complete).toBe(1)
+    // One pass only: the same text sent again is an ordinary prompt.
+    expect((await h.controller.onSubmit(h.ports, submit(original), 'pane')).action).toBe('drop')
+  })
+
+  test('a failed run whose restore does not land leaves no pass behind', async () => {
+    for (const fill of [
+      (): PromptFilled => ({ isFilled: false, refusal: 'dialog', text: '', cursor: 0 }),
+      (): PromptFilled => {
+        throw new Error('fill down')
+      },
+    ]) {
+      const h = harness({ complete: async () => apiError(), fill })
+      h.controller.onSessionStart('sess-1')
+      await h.controller.onSubmit(h.ports, submit('원문 요청'), 'pane')
+      await h.flush()
+      const workflow = h.controller.getState().workflow
+      expect(workflow?.phase).toBe('failed')
+
+      expect(await h.controller.onSubmit(h.ports, submit('원문 요청'), 'pane')).not.toEqual({
+        action: 'next',
+        text: '원문 요청',
+      })
+    }
+  })
+
   test('keeps the last draft when a later round fails', async () => {
     let call = 0
     const h = harness({
@@ -4229,8 +4277,8 @@ describe('refinement levels — controller selection', () => {
 
       const request = h.completes[0]!
       expect(request.model).toBe('sonnet')
-      expect(request.maxTokens).toBe(2048)
-      expect(request.timeoutMs).toBe(30000)
+      expect(request.maxTokens).toBe(16000)
+      expect(request.timeoutMs).toBe(120000)
       expect(request.effort).toBe('low')
       expect(requestText(request.prompt)).toContain('max: 5')
     }

@@ -415,10 +415,11 @@ export function createController(deps: ControllerDeps): OptimizerController {
    */
   let delivered: string[] = []
   /**
-   * The original of the run the person last cancelled, in submitted form. Its
-   * next submission passes through once: a paste can reach the box as a chip
-   * the restore's permit cannot match (or the restore is refused), and the
-   * cancel already said "not optimized". Cleared by a new run or session.
+   * The original of the run the person last cancelled, or whose first round
+   * failed and was put back in the box, in submitted form. Its next submission
+   * passes through once: a paste can reach the box as a chip the restore's
+   * permit cannot match (or a cancel's restore is refused), and the notice
+   * already said the original is back. Cleared by a new run or session.
    */
   let cancelled: { workflowId: string; form: string } | null = null
   /**
@@ -943,12 +944,25 @@ export function createController(deps: ControllerDeps): OptimizerController {
   /**
    * Restores the original prompt and, on a landed fill, permits one bypass and
    * dismisses the run. A refusal leaves the run as the caller left it.
+   *
+   * The original also gets the cancelled original's one pass: a pasted original
+   * can come back as a chip the permit does not match, and its next Enter must
+   * not start the failed optimization again. Armed before the fill, so an Enter
+   * that races it spends the pass; a restore that did not land takes it back.
    */
   async function restoreOriginal(ports: EnginePorts, workflow: Workflow, notice: string): Promise<void> {
+    const form = submittedForm(workflow.original)
+    cancelled = form === '' ? null : { workflowId: workflow.id, form }
+    /** A cancel during the fill arms its own pass for the same run; keep that one. */
+    const disarm = (): void => {
+      if (state.workflow?.id === workflow.id && cancelled?.workflowId === workflow.id) cancelled = null
+    }
+
     let result: Awaited<ReturnType<typeof transferDraft>>
     try {
       result = await restore(ports, workflow, workflow.original)
     } catch (cause) {
+      disarm()
       notify(`원문을 입력창에 복원하지 못했습니다: ${describeError(cause)}`)
       return
     }
@@ -965,6 +979,7 @@ export function createController(deps: ControllerDeps): OptimizerController {
     }
     // A superseded restore belongs to a run the person already left.
     if (result.reason === 'stale-owner') return
+    disarm()
     notify(`원문을 입력창에 복원하지 못했습니다: ${refusalNotice(result.reason)}`)
   }
 
@@ -1137,7 +1152,6 @@ export function createController(deps: ControllerDeps): OptimizerController {
         }
       }
 
-      if (!live()) return
       if (!live()) return
 
       apply({ type: 'phase', workflowId, generation, phase: 'generating' })

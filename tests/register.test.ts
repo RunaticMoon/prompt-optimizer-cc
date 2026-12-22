@@ -465,12 +465,12 @@ describe('register — the wired module', () => {
     const set = await $.config.set(configChange('prompt-optimizer.maxTokens', '99999'))
     expect(set).toEqual({ value: '99999' })
     expect(toasts).toEqual([
-      'prompt-optimizer: maxTokens 값이 올바르지 않아 이전 값을 유지합니다: "maxTokens" must be between 128 and 2048; using default 2048',
+      'prompt-optimizer: maxTokens 값이 올바르지 않아 이전 값을 유지합니다: "maxTokens" must be between 128 and 32000; using default 16000',
     ])
 
     // The stored value was refused, so the effective setting is unchanged.
     const status = await $.command.run({ ...COMMAND_RUN, args: 'status' })
-    expect(status.text).toContain('최대 토큰: 2048')
+    expect(status.text).toContain('최대 토큰: 16000')
   })
 
   test(

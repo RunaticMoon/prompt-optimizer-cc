@@ -98,9 +98,10 @@ export function classifySubmission(
   //     An active dialogue (8) still owns the composer first.
   if (facts?.delivered === true) return pass('already-optimized')
 
-  // 8c. The original the person just cancelled goes out as typed: cancelling
-  //     means "send it without the optimizer", whatever became of the
-  //     restore's permit (a refused fill, or a paste chip in the box's view).
+  // 8c. The original of a run the person just cancelled, or whose first round
+  //     failed, goes out as typed: the notice already said the optimizer is
+  //     out of the way, whatever became of the restore's permit (a refused
+  //     fill, or a paste chip in the box's view).
   if (facts?.cancelled === true) return pass('cancelled-original')
 
   // 9. The optimizer is off. The raw mode (5) and an active reply (8) above
