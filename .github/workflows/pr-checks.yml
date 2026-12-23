@@ -23,9 +23,9 @@ env:
   NODE_VERSION: '24'
   # Pinned CLI compatibility points, defined once and reused by the test matrix.
   # The minimum is the lowest supported host; the current version is the one
-  # verified locally (847 tests passing).
+  # verified locally (1396 tests passing).
   CLI_MINIMUM: &cli-minimum '2.1.292'
-  CLI_CURRENT: &cli-current '2.1.304'
+  CLI_CURRENT: &cli-current '2.1.355'
 
 jobs:
   version:

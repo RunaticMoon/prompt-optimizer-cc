@@ -177,7 +177,7 @@ describe('refinement level comparison fixtures', () => {
     )
     const afterClosed = reduce(
       started,
-      { type: 'reply', workflowId: 'wf-level', generation: 1, reply: closed.reply, usage: ZERO_USAGE },
+      { type: 'reply', sessionId: 'sess-level', workflowId: 'wf-level', generation: 1, reply: closed.reply, usage: ZERO_USAGE },
       0,
     )
     expect(afterClosed.workflow?.draft).toBe('보존할 개선안')
@@ -186,7 +186,7 @@ describe('refinement level comparison fixtures', () => {
 
     const afterOpen = reduce(
       started,
-      { type: 'reply', workflowId: 'wf-level', generation: 1, reply: open.reply, usage: ZERO_USAGE },
+      { type: 'reply', sessionId: 'sess-level', workflowId: 'wf-level', generation: 1, reply: open.reply, usage: ZERO_USAGE },
       0,
     )
     expect(afterOpen.workflow?.draft).toBe('보존할 개선안')

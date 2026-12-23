@@ -55,8 +55,8 @@ function apiError(): ModelCompleteResult {
 }
 
 /** A recorded request's `prompt`/`system` as one text: a string stands, blocks join in order. */
-function requestText(input: string | readonly ModelTextBlock[] | undefined): string {
-  return typeof input === 'string' ? input : (input ?? []).map(block => block.text).join('')
+function requestText(input: ModelCompleteRequest['prompt'] | ModelCompleteRequest['system']): string {
+  return typeof input === 'string' ? input : (input ?? []).map(block => ('text' in block ? block.text : '')).join('')
 }
 
 /** One engine call each, counted so a test can assert what ran and how often. */
@@ -509,10 +509,11 @@ function progressClock(h: Harness): Array<{ ms: number; tick: () => void; cancel
   return timers
 }
 
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (cause: unknown) => void } {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>(yes => { resolve = yes })
-  return { promise, resolve }
+  let reject!: (cause: unknown) => void
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no })
+  return { promise, resolve, reject }
 }
 
 describe('live progress', () => {
@@ -2707,11 +2708,20 @@ describe('startExplicit and lifecycle', () => {
     h.controller.onSessionStart('sess-1')
     await h.controller.onSubmit(h.ports, submit('첫'), 'pane')
 
-    await h.controller.startExplicit(h.ports, '둘째', 'pane')
+    const result = await h.controller.startExplicit(h.ports, '둘째', 'pane')
 
+    expect(result).toEqual({ ok: false, reason: '이미 개선 작업이 진행 중입니다.' })
     expect(h.notices).toContain('이미 개선 작업이 진행 중입니다.')
     expect(h.calls.complete).toBe(0)
     expect(h.controller.getState().workflow?.original).toBe('첫')
+  })
+
+  test('reports whether a run started, and refuses an empty composer', async () => {
+    const h = harness({ box: '   ' })
+    h.controller.onSessionStart('sess-1')
+    expect(await h.controller.startExplicit(h.ports, undefined, 'pane')).toEqual({ ok: false, reason: '개선할 텍스트가 없습니다.' })
+    expect(h.controller.getState().workflow).toBeNull()
+    expect(await h.controller.startExplicit(h.ports, '원문', 'pane')).toEqual({ ok: true })
   })
 
   test('rolls a failed explicit start back and frees the next submission', async () => {
@@ -3355,8 +3365,7 @@ describe('explicit decision correction', () => {
     expect(h.controller.getState().workflow?.questionAsk).toBe('pending')
 
     const corrected = h.controller.correctDecision('d1', '로컬')
-    expect(corrected.ok).toBe(false)
-    expect(corrected.reason).toBe('열린 선택 창을 먼저 닫아 주세요.')
+    expect(corrected).toEqual({ ok: false, reason: '열린 선택 창을 먼저 닫아 주세요.' })
     expect(h.notices).toContain('열린 선택 창을 먼저 닫아 주세요.')
     expect(h.calls.complete).toBe(1)
     expect(h.controller.getState().workflow?.decisions?.entries).toHaveLength(0)
@@ -3365,7 +3374,7 @@ describe('explicit decision correction', () => {
   test('missing, blank, replaced and no-workflow corrections fail without a call', async () => {
     const empty = harness()
     empty.controller.onSessionStart('sess-1')
-    expect(empty.controller.correctDecision('d1', 'x').reason).toBe('진행 중인 개선 작업이 없습니다.')
+    expect(empty.controller.correctDecision('d1', 'x')).toEqual({ ok: false, reason: '진행 중인 개선 작업이 없습니다.' })
 
     const h = harness({ complete: async (_request, _signal, call) => call === 1 ? questionReply() : answered('개선안') })
     await startQuestion(h)
@@ -3557,7 +3566,7 @@ describe('undo — state-only restore', () => {
     expect(h.controller.undo()).toEqual({ ok: false, reason: IN_FLIGHT_REASON })
     completion.resolve(answered('개선안'))
     await running
-    expect(h.controller.undo().reason).toBe('되돌릴 이전 성공 라운드가 없습니다.')
+    expect(h.controller.undo()).toEqual({ ok: false, reason: '되돌릴 이전 성공 라운드가 없습니다.' })
   })
 
   test('an open choice dialog refuses undo without clearing its pending marker', async () => {
@@ -3600,7 +3609,7 @@ describe('undo — state-only restore', () => {
     expect(result).toEqual({ ok: true })
     expect(h.fills.at(-1)?.text).toBe('개선안 1')
     expect(h.controller.getState().workflow).toBeNull()
-    expect(h.controller.undo().reason).toBe('진행 중인 개선 작업이 없습니다.')
+    expect(h.controller.undo()).toEqual({ ok: false, reason: '진행 중인 개선 작업이 없습니다.' })
   })
 })
 
@@ -4529,7 +4538,7 @@ describe('bounded preparation', () => {
     h.ports.fs.read = (() => {
       started = true
       return new Promise<string>(() => {})
-    }) as EnginePorts['fs']['read']
+    }) as unknown as EnginePorts['fs']['read']
     h.controller.onSessionStart('sess-1')
 
     await h.controller.onSubmit(h.ports, submit('원문'), 'pane')
@@ -4554,7 +4563,7 @@ describe('bounded preparation', () => {
     h.ports.fs.read = (() => {
       started = true
       return new Promise<string>(() => {})
-    }) as EnginePorts['fs']['read']
+    }) as unknown as EnginePorts['fs']['read']
     h.controller.onSessionStart('sess-1')
 
     await h.controller.onSubmit(h.ports, submit('원문'), 'pane')
@@ -4608,7 +4617,7 @@ describe('bounded preparation', () => {
         h.ports.fs.read = (() => {
           started = true
           return new Promise<string>(() => {})
-        }) as EnginePorts['fs']['read']
+        }) as unknown as EnginePorts['fs']['read']
       }
       h.controller.onSessionStart('sess-1')
 

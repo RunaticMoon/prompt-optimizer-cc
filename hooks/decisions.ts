@@ -161,3 +161,13 @@ export function appendCorrection(
   }
   return { ledger: { entries: [...ledger.entries, decision], nextId: ledger.nextId + 1 }, decision }
 }
+
+/**
+ * Whether the run is at its round limit with something another round would
+ * still resolve: an unanswered question or a correction not applied yet. The
+ * controller's approval and every surface that offers it share this test, so
+ * no surface hides an approval the controller would accept.
+ */
+export function needsRoundExtension(workflow: Readonly<Workflow>, maxRounds: number): boolean {
+  return workflow.rounds >= maxRounds && (Boolean(workflow.question?.trim()) || hasPendingCorrection(workflow))
+}

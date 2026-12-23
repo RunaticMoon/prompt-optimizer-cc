@@ -1481,6 +1481,9 @@ describe('integration — model-aware guidance at the three entry points', () =>
     w.setModelValue(SONNET_55)
     const retried = await w.run('retry')
     expect(retried).toContain('다시 다듬')
+    // The answer comes first; the round itself runs after the command hook.
+    expect(w.completes).toHaveLength(1)
+    await w.advance(1)
     expect(w.completes).toHaveLength(2)
     expect(w.completes[1]?.system ?? '').toContain(`${BLOCK_TAG} sonnet-5-5]`)
     expect(w.completes[1]?.system ?? '').not.toContain(`${BLOCK_TAG} opus-5-5]`)
@@ -1718,6 +1721,7 @@ describe('integration — combined review lifecycle (#31)', () => {
     // Failed generation: it spends a round and usage, keeps the correction
     // pending, and records no revision (show still serves 개선안2).
     expect(await w.run('retry')).toContain('다시 다듬')
+    await w.advance(1)
     expect(w.completes).toHaveLength(3)
     let status = await w.run('status')
     expect(status).toContain('단계 failed · 3/5회')
@@ -1728,6 +1732,7 @@ describe('integration — combined review lifecycle (#31)', () => {
     // decision d2 (superseding d1), the numbered answer leaves it, and the
     // success clears the failure and records r3 (개선안4).
     expect(await w.run('retry')).toContain('다시 다듬')
+    await w.advance(1)
     expect(w.completes).toHaveLength(4)
     expect(w.completes[3]?.prompt).toContain(CORRECTED)
     expect(w.completes[3]?.prompt).toContain('"id":"d2"')

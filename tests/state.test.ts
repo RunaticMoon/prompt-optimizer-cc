@@ -1295,7 +1295,7 @@ describe('reduce — undo', () => {
   test('undo refuses while a question or limit dialog is pending, and a spent marker allows it', () => {
     const reviewed = withSuccesses(2)
     const asked = reduce(reviewed, {
-      type: 'question-ask', workflowId: 'wf-1', round: 2, question: null, status: 'pending',
+      type: 'question-ask', workflowId: 'wf-1', round: 2, question: null as unknown as string, status: 'pending',
     }, 1)
     expect(asked.workflow?.questionAsk).toBe('pending')
     expect(reduce(asked, undoEvent(), 2)).toBe(asked)
@@ -1305,7 +1305,7 @@ describe('reduce — undo', () => {
 
     // A dialog that already closed no longer blocks the restore.
     const closed = reduce(asked, {
-      type: 'question-ask', workflowId: 'wf-1', round: 2, question: null, status: 'closed',
+      type: 'question-ask', workflowId: 'wf-1', round: 2, question: null as unknown as string, status: 'closed',
     }, 2)
     const undone = reduce(closed, undoEvent(), 3)
     expect(undone.workflow?.currentRevisionId).toBe('r1')

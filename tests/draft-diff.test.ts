@@ -129,7 +129,7 @@ describe('diffDraft — exact text', () => {
   test('a blank line inside the text is a real line', () => {
     const diff = diffDraft('a\n\nb', 'a\nb')
     expect(kinds(diff)).toEqual(['equal:a', 'remove:', 'equal:b'])
-    expect(diff.changes[1].beforeLine).toBe(2)
+    expect(diff.changes[1]?.beforeLine).toBe(2)
   })
 })
 
@@ -139,15 +139,15 @@ describe('diffDraft — deterministic repeated lines', () => {
     const second = diffDraft('x\nx\nx', 'x\nx')
     expect(first).toEqual(second)
     expect(kinds(first)).toEqual(['equal:x', 'equal:x', 'remove:x'])
-    expect(first.changes[2].beforeLine).toBe(3)
+    expect(first.changes[2]?.beforeLine).toBe(3)
   })
 
   test('a tie removes before it adds', () => {
     const diff = diffDraft('a\nb\na', 'a\na')
     expect(kinds(diff)).toEqual(['equal:a', 'remove:b', 'equal:a'])
-    expect(diff.changes[1].beforeLine).toBe(2)
-    expect(diff.changes[2].beforeLine).toBe(3)
-    expect(diff.changes[2].afterLine).toBe(2)
+    expect(diff.changes[1]?.beforeLine).toBe(2)
+    expect(diff.changes[2]?.beforeLine).toBe(3)
+    expect(diff.changes[2]?.afterLine).toBe(2)
   })
 })
 

@@ -32,7 +32,7 @@ const BAND: RenderInput<'AbovePrompt', 'terminal'> = {
   requestId: 'above-prompt',
   viewport: { columns: 110, rows: 40 },
   props: {
-    hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 72,
+    hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 12, bodyColumns: 72,
     scroll: { offset: 0, bodyRows: 11 }, view: {},
   },
 }
@@ -1370,6 +1370,28 @@ describe('round limit approval controls', () => {
       await ui.press({ component: 'Pane', requestId: PANE_ID, element: 'optimizer:more' })
     }
     expect(calls).toEqual(['extendRounds'])
+  })
+
+  test('a correction pending at the limit offers the same approval as an open question', async ($, on) => {
+    const current = state({ ...workflow(), rounds: 3, question: null, correctionPending: true })
+    const { controller, calls } = fakeController(current)
+    const ui = await captureUi($, on, controller)
+    const compact = { ...PANE, viewport: { columns: 80, rows: 20, isFullscreen: true }, props: { ...PANE.props, placement: 'inline' as const } }
+    for (const event of [PANE, compact]) {
+      const pane = await ui.render(event)
+      expect(nodesOf(pane).find(node => node.props.key === 'optimizer:more')?.props.label).toBe('5회 더 허용')
+      expect(contentOf(pane)).not.toContain('보완 (사용 불가)')
+    }
+    expect(contentOf(await ui.render(PANE))).toContain('추가 라운드를 허용한 뒤 /optimize retry로 반영하세요.')
+    expect(contentOf(await ui.render(BAND))).toContain(ROUND_EXTENSION_GUIDE)
+    await ui.press({ component: 'Pane', requestId: PANE_ID, element: 'optimizer:more' })
+    expect(calls).toEqual(['extendRounds'])
+
+    // Below the limit a plain retry applies it, so nothing asks for approval.
+    current.workflow = { ...current.workflow!, rounds: 2 }
+    const below = await ui.render(PANE)
+    expect(textOf(below)).not.toContain('optimizer:more')
+    expect(contentOf(below)).toContain('반영되지 않았습니다. /optimize retry로 반영하세요.')
   })
 
   test('an approved per-workflow limit restores answers, input and focus beyond the configured cap', async ($, on) => {

@@ -209,7 +209,7 @@ describe('hasPendingCorrection', () => {
       { role: 'user', text: '값', decisionId: 'd1' },
     ]))).toBe(false)
     expect(hasPendingCorrection(undefined)).toBe(false)
-    expect(hasPendingCorrection({ dialogue: [] } as Workflow)).toBe(false)
+    expect(hasPendingCorrection({ dialogue: [] } as unknown as Workflow)).toBe(false)
   })
 
   test('the reducer flag outranks the dialogue fallback, including an empty reply', () => {

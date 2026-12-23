@@ -26,7 +26,7 @@ import { EMPTY_COMPOSITION, classifyComposition, noteAutocomplete, noteBox, note
 import type { Composition } from './composition'
 import { loadSystemPromptExtra } from './config'
 import { collectContext } from './context'
-import { emptyLedger, findDecision, hasPendingCorrection, isActiveDecision } from './decisions'
+import { emptyLedger, findDecision, hasPendingCorrection, isActiveDecision, needsRoundExtension } from './decisions'
 import { BYPASS_TTL_MS, sendApproved, transferDraft } from './delivery'
 import { classifySubmission, submittedForm } from './eligibility'
 import { PROMPT_CACHE_MIN_VERSION, supportsPromptCache } from './engine-version'
@@ -62,6 +62,7 @@ import { undoTarget } from './revisions'
 import { canStartRound, initialState, isStale, reduce, workflowRoundLimit } from './state'
 import { composeSystemPrompt } from './system-prompt'
 import {
+  type CompositionReason,
   TARGET_MODEL_TIMEOUT_MS,
   type BypassTicket,
   type ContextSnapshot,
@@ -88,11 +89,12 @@ export const PANE_ID = 'prompt-optimizer'
 const BUSY_NOTICE = '프롬프트 옵티마이저가 작업 중입니다. /optimize cancel 로 취소할 수 있습니다.'
 const REPLY_NOTICE = '보완 요청을 옵티마이저에 전달했습니다.'
 const OPTIMIZE_NOTICE = '프롬프트를 다듬는 중입니다.'
-const LIMIT_NOTICE = '개선 횟수 한도에 도달했습니다'
+export const LIMIT_NOTICE = '개선 횟수 한도에 도달했습니다'
 const EXTEND_APPROVAL = '추가 5회 허용'
 const EXTEND_DECLINE = '현재 개선안 유지'
 const EXTEND_GUIDE = '미해결 질문이 남아 있습니다. 5회를 더 허용하려면 패널에서 선택하거나 /optimize more 를 입력하세요.'
 const CORRECTION_GUIDE = '정정한 결정이 아직 반영되지 않았습니다. 5회를 더 허용하려면 패널에서 선택하거나 /optimize more 를 입력하세요.'
+const FINISHED_GUIDE = '남은 질문이나 반영할 정정이 없어 라운드를 더 열 수 없습니다. /optimize accept 로 개선안을 가져오거나 /optimize cancel 로 끝내세요.'
 /** The correction succeeded and a normal retry can apply it. */
 export const CORRECTION_NOTICE = '결정을 정정했습니다. /optimize retry로 개선안에 반영하세요.'
 /** The correction succeeded but needs an approved round before retry. */
@@ -102,9 +104,13 @@ const ACCEPT_NOTICE = '개선안을 입력창에 넣었습니다. Enter 로 전�
 /** One successful undo: state only, counters kept. */
 export const UNDO_NOTICE = '이전 성공 라운드로 되돌렸습니다. 사용량과 라운드 한도는 유지됩니다.'
 
-/** The limit guidance that matches why another round would still help. */
-function extensionGuide(workflow: Readonly<Workflow> | null | undefined): string {
-  return hasPendingCorrection(workflow) ? CORRECTION_GUIDE : EXTEND_GUIDE
+/**
+ * The limit guidance that matches why another round would still help, or the
+ * way out when an approval would be refused because nothing is left to resolve.
+ */
+export function extensionGuide(workflow: Readonly<Workflow>): string {
+  if (hasPendingCorrection(workflow)) return CORRECTION_GUIDE
+  return workflow.question?.trim() ? EXTEND_GUIDE : FINISHED_GUIDE
 }
 /**
  * Logged when the box changed (or changed hands) while a restore was in
@@ -137,11 +143,11 @@ const DELIVERED_MAX = 20
  * full inventory. The output cap comes from the frozen reserve.
  */
 const FOLLOWUP_LIMITS = {
-  maxDirectories: 6,
-  maxFiles: 4,
-  maxReadBytes: 65536,
-  maxEntries: 300,
-  maxStats: 32,
+  maxDirectories: 60,
+  maxFiles: 100,
+  maxReadBytes: 2097152,
+  maxEntries: 2000,
+  maxStats: 240,
   scanMs: 1000,
 } as const
 
@@ -212,7 +218,8 @@ export interface OptimizerController {
    */
   getSubmissionStatus(): Readonly<SubmissionStatus> | null
   onSubmit(ports: EnginePorts, e: PromptSubmitInput, ui: 'pane' | 'composer'): Promise<SubmitOutcome>
-  startExplicit(ports: EnginePorts, text: string | undefined, ui: 'pane' | 'composer'): Promise<void>
+  /** Reports whether a run was really started; a refusal carries its reason. */
+  startExplicit(ports: EnginePorts, text: string | undefined, ui: 'pane' | 'composer'): Promise<ActionResult>
   refine(ports: EnginePorts, instruction: string): Promise<void>
   retry(ports: EnginePorts, instruction?: string): Promise<void>
   /** Explicit approval from the extension button or `/optimize more`. */
@@ -437,7 +444,7 @@ export function createController(deps: ControllerDeps): OptimizerController {
    * {@link RECALLED_MAX}, and a session change keeps the map: the engine's
    * input history survives `/clear`.
    */
-  const recalled = new Map<string, PasteClassification>()
+  const recalled = new Map<string, { pasted: boolean; reason: Exclude<CompositionReason, 'history'> }>()
   /**
    * The last classified composer submission, for `/optimize status` (#35).
    * Whitelisted metadata only — the decision kind, pass reason, trigger and
@@ -582,7 +589,7 @@ export function createController(deps: ControllerDeps): OptimizerController {
     }
     const maxRounds = workflowRoundLimit(workflow, deps.getConfig().maxRounds)
     const pendingCorrection = hasPendingCorrection(workflow)
-    if (workflow.rounds < maxRounds || (!workflow.question?.trim() && !pendingCorrection)) {
+    if (!needsRoundExtension(workflow, maxRounds)) {
       return { ok: false, reason: '한도에 도달하고 미해결 질문이나 반영할 정정이 남아 있을 때만 연장할 수 있습니다.' }
     }
     apply({ type: 'limit-extended', workflowId: workflow.id, round: workflow.rounds, maxRounds: maxRounds + 5 })
@@ -1047,7 +1054,6 @@ export function createController(deps: ControllerDeps): OptimizerController {
       extra: { timeout: false, failed: false },
     }
     const onDegraded = (label: string, reason: PreparationDegradation): void => {
-      if (reason === 'cancelled') return
       // Labels from the system-instruction loader start with `extra-`.
       const section = label.startsWith('extra-') ? degraded.extra : degraded.context
       // The overall budget is a time limit too; keep a real timeout wording for it.
@@ -1511,13 +1517,12 @@ export function createController(deps: ControllerDeps): OptimizerController {
     ports: EnginePorts,
     text: string | undefined,
     ui: 'pane' | 'composer',
-  ): Promise<void> {
+  ): Promise<ActionResult> {
     // An explicit /optimize run supersedes the optimizer-off mode.
     clearRawMode()
     composerSnapshot = undefined
     if (state.workflow !== null) {
-      notify('이미 개선 작업이 진행 중입니다.')
-      return
+      return refuse('이미 개선 작업이 진행 중입니다.')
     }
 
     let source = text
@@ -1525,13 +1530,11 @@ export function createController(deps: ControllerDeps): OptimizerController {
       try {
         source = (await ports.prompt.read()).text
       } catch (cause) {
-        notify(`입력창을 읽지 못했습니다: ${describeError(cause)}`)
-        return
+        return refuse(`입력창을 읽지 못했습니다: ${describeError(cause)}`)
       }
     }
     if (source === undefined || source.trim() === '') {
-      notify('개선할 텍스트가 없습니다.')
-      return
+      return refuse('개선할 텍스트가 없습니다.')
     }
 
     let workflow: Workflow | null = null
@@ -1549,6 +1552,7 @@ export function createController(deps: ControllerDeps): OptimizerController {
         cause => `개선을 시작하지 못했습니다: ${describeError(cause)}`,
       )
       consumedPrompt = { workflowId: workflow.id, texts: [workflow.original] }
+      return { ok: true }
     } catch (cause) {
       // Undo a half-started run, as the Enter path does, so the person is not
       // stuck behind a workflow that never had a clock to run on. `consumedPrompt`
@@ -1561,7 +1565,7 @@ export function createController(deps: ControllerDeps): OptimizerController {
           // A throwing state listener must not swallow the failure notice.
         }
       }
-      notify(`개선을 시작하지 못했습니다: ${describeError(cause)}`)
+      return refuse(`개선을 시작하지 못했습니다: ${describeError(cause)}`)
     }
   }
 
@@ -1984,10 +1988,9 @@ export function createController(deps: ControllerDeps): OptimizerController {
   function remember(text: string, c: PasteClassification): void {
     const key = text.trim()
     if (key === '') return
-    const base: PasteClassification =
-      c.reason === 'history' ? { pasted: c.pasted, reason: c.previousReason ?? 'no-input-events' } : c
+    const reason = c.reason === 'history' ? c.previousReason ?? 'no-input-events' : c.reason
     recalled.delete(key)
-    recalled.set(key, base)
+    recalled.set(key, { pasted: c.pasted, reason })
     if (recalled.size > RECALLED_MAX) {
       const oldest = recalled.keys().next().value
       if (oldest !== undefined) recalled.delete(oldest)

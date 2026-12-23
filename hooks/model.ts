@@ -498,10 +498,11 @@ export function buildModelRequest(
  * string stands, and a block list joins its texts in order. The helper keeps
  * tests and logs reading a request the same way whatever shape it carries.
  */
-export function requestText(value: string | readonly ModelTextBlock[] | undefined): string {
+export function requestText(value: ModelCompleteRequest['prompt'] | ModelCompleteRequest['system']): string {
   if (typeof value === 'string') return value
   if (value === undefined) return ''
-  return value.map(block => block.text).join('')
+  // The host also takes whole messages here; this plugin only sends text blocks.
+  return value.map(block => ('text' in block ? block.text : '')).join('')
 }
 
 /** Describes an API-error arm, naming its status and error kind, in Korean. */
