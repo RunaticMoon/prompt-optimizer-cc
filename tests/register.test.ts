@@ -930,7 +930,7 @@ describe('wired ui.ask questions', () => {
       await $.ui.mount({
         plugin: 'prompt-optimizer', surface: 'terminal', component: 'AbovePrompt',
         requestId: `ask-redraw-${i}`, viewport: { columns: 120, rows: 40 },
-        props: { hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 120,
+        props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 12, bodyColumns: 120,
           scroll: { offset: 0, bodyRows: 11 }, view: {} },
       })
     }
@@ -1004,7 +1004,7 @@ describe('register — restore guard wiring (#28)', () => {
           return new Promise(resolve => {
             releaseOwn = () => {
               box = e.text
-              resolve({ isFilled: true, text: box })
+              resolve({ isFilled: true })
             }
           })
         }

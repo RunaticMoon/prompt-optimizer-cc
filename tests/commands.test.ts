@@ -508,7 +508,7 @@ interface Rig {
   /** Which UI choice `chooseUi` answers with. */
   uiChoice: 'pane' | 'composer'
   /** What each controller action returns; success unless a test overrides one. */
-  results: Record<'accept' | 'sendDraft' | 'sendOriginal' | 'cancel' | 'extendRounds' | 'correctDecision' | 'undo', ActionResult>
+  results: Record<'startExplicit' | 'accept' | 'sendDraft' | 'sendOriginal' | 'cancel' | 'extendRounds' | 'correctDecision' | 'undo', ActionResult>
   /** Callbacks the deferred `$.clock.after` captured, in order. */
   scheduled: Array<() => void>
   /** Every `ui.toast` the hook made. */
@@ -530,7 +530,7 @@ function rig(
     setResult?: { ok: false; error: string }
     configSetResult?: { value?: unknown; deny?: string }
     configSetError?: unknown
-    results?: Partial<Record<'accept' | 'sendDraft' | 'sendOriginal' | 'cancel' | 'extendRounds' | 'correctDecision' | 'undo', ActionResult>>
+    results?: Partial<Record<'startExplicit' | 'accept' | 'sendDraft' | 'sendOriginal' | 'cancel' | 'extendRounds' | 'correctDecision' | 'undo', ActionResult>>
     /**
      * When the key is present, the controller exposes `getGuidanceStatus`
      * (returning this value); when absent, the controller is the legacy facade.
@@ -552,7 +552,8 @@ function rig(
   const sendCalls: Array<{ method: 'draft' | 'original'; workflowId: string | undefined }> = []
   const current = opts.current ?? liveState()
   const currentConfig = opts.config ?? config()
-  const results: Record<'accept' | 'sendDraft' | 'sendOriginal' | 'cancel' | 'extendRounds' | 'correctDecision' | 'undo', ActionResult> = {
+  const results: Record<'startExplicit' | 'accept' | 'sendDraft' | 'sendOriginal' | 'cancel' | 'extendRounds' | 'correctDecision' | 'undo', ActionResult> = {
+    startExplicit: { ok: true },
     accept: { ok: true },
     sendDraft: { ok: true },
     sendOriginal: { ok: true },
@@ -567,6 +568,7 @@ function rig(
     getState: () => current,
     startExplicit: async (_ports, text, choice) => {
       calls.push(`startExplicit(${text ?? ''},${choice})`)
+      return results.startExplicit
     },
     refine: async (_ports, instruction) => {
       calls.push(`refine(${instruction})`)
@@ -983,6 +985,14 @@ describe('registerCommands — controller intents', () => {
     expect(result.text).toBe('현재 입력창 초안으로 개선을 시작합니다.')
   })
 
+  test('a refused start answers with the reason instead of announcing a run', async ($, on) => {
+    const reason = '이미 개선 작업이 진행 중입니다.'
+    const r = rig({ results: { startExplicit: { ok: false, reason } } })
+    wire(on, r)
+    expect((await run($, '로그인 오류를 고쳐줘')).text).toBe(reason)
+    expect((await run($, '')).text).toBe(reason)
+  })
+
   test('accept, send, raw and cancel each call their controller method once', async ($, on) => {
     const r = rig()
     wire(on, r)
@@ -1131,9 +1141,65 @@ describe('registerCommands — controller intents', () => {
   test('retry passes the instruction, or none when absent', async ($, on) => {
     const r = rig()
     wire(on, r)
-    await run($, 'retry 더 짧게')
-    await run($, 'retry')
+    expect((await run($, 'retry 더 짧게')).text).toBe('보완 내용으로 다시 다듬습니다.')
+    // The round takes as long as the model does, so the answer never waits for it.
+    expect(r.calls).toEqual([])
+    await flushScheduled(r)
+    expect((await run($, 'retry')).text).toBe('같은 요청으로 다시 다듬습니다.')
+    await flushScheduled(r)
     expect(r.calls).toEqual(['retry(더 짧게)', 'retry()'])
+  })
+
+  test('retry during a running round reports the refusal instead of announcing a retry', async ($, on) => {
+    for (const phase of ['collecting', 'generating', 'transferring', 'sending'] as const) {
+      const base = liveState()
+      const r = rig({ current: { ...base, workflow: { ...base.workflow!, phase } } })
+      wire(on, r)
+      expect((await run($, 'retry 더 짧게')).text).toBe('개선 작업을 처리하는 중입니다.')
+      await flushScheduled(r)
+      expect(r.calls).toEqual([])
+    }
+  })
+
+  test('retry at the round limit names the limit and the way on, and starts no round', async ($, on) => {
+    const base = liveState()
+    const { maxRounds } = config()
+    for (const [patch, guide] of [
+      [{ question: '형식?' }, '미해결 질문이 남아 있습니다'],
+      [{ question: null, correctionPending: true }, '정정한 결정이 아직 반영되지 않았습니다'],
+      [{ question: null, correctionPending: false }, '/optimize accept'],
+    ] as const) {
+      const r = rig({ current: { ...base, workflow: { ...base.workflow!, rounds: maxRounds, ...patch } } })
+      wire(on, r)
+      const { text } = await run($, 'retry')
+      expect(text).toContain('개선 횟수 한도에 도달했습니다')
+      expect(text).toContain(guide)
+      expect(text).not.toContain('다시 다듬습니다')
+      // The controller opens its approval dialog; nothing is left scheduled.
+      expect(r.calls).toEqual(['retry()'])
+      expect(r.scheduled).toHaveLength(0)
+    }
+  })
+
+  test('a retry deferred past a replaced run leaves the new run alone', async ($, on) => {
+    const base = liveState()
+    const current = { ...base, workflow: { ...base.workflow! } }
+    const r = rig({ current })
+    wire(on, r)
+    await run($, 'retry')
+    current.workflow = { ...current.workflow, id: 'wf-other' }
+    await flushScheduled(r)
+    expect(r.calls).toEqual([])
+  })
+
+  test('a deferred retry that throws becomes one toast', async ($, on) => {
+    const r = rig()
+    r.deps.controller.retry = async () => { throw new Error('boom') }
+    wire(on, r)
+    await run($, 'retry')
+    await flushScheduled(r)
+    await Promise.resolve()
+    expect(r.toasts).toEqual(['다시 다듬지 못했습니다: boom'])
   })
 
   test('more approves five rounds through the controller without changing settings', async ($, on) => {
@@ -1309,13 +1375,13 @@ describe('registerCommands — review and undo intents', () => {
   test('diff compares the stored draft against the chosen baseline, never the composer', async ($, on) => {
     const r = rig({ current: historyState() })
     wire(on, r)
-    const againstOriginal = (await run($, 'diff')).text
+    const againstOriginal = (await run($, 'diff')).text ?? ''
     expect(againstOriginal.startsWith('원문 대비 변경\n')).toBe(true)
     expect(againstOriginal).toContain('-원본 요청')
     expect(againstOriginal).toContain('+현재 초안 첫 줄')
     expect(againstOriginal).not.toContain('요약 생략')
 
-    const againstPrevious = (await run($, 'diff previous')).text
+    const againstPrevious = (await run($, 'diff previous')).text ?? ''
     expect(againstPrevious.startsWith('직전 성공 라운드 대비 변경\n')).toBe(true)
     expect(againstPrevious).toContain('-직전 초안 첫 줄')
     expect(againstPrevious).toContain('+현재 초안 첫 줄')
@@ -1327,7 +1393,7 @@ describe('registerCommands — review and undo intents', () => {
     const draft = ['현재 첫 줄', ...Array.from({ length: 100 }, (_, i) => `추가 ${i + 1}`)].join('\n')
     const r = rig({ current: historyState({ draft }) })
     wire(on, r)
-    const text = (await run($, 'diff previous')).text
+    const text = (await run($, 'diff previous')).text ?? ''
     expect(text).toContain('변경: +101 -1')
     const lines = text.split('\n')
     // Title, heading, the kept window of 80, then the omitted-count line.
@@ -1399,7 +1465,7 @@ describe('registerCommands — review and undo intents', () => {
     for (const args of ['undo', 'show', 'diff', 'sources']) {
       const result = await run($, args)
       expect(Object.keys(result).sort()).toEqual(['text'])
-      expect(result.text.length).toBeGreaterThan(0)
+      expect(result.text?.length).toBeGreaterThan(0)
     }
     // No port was touched: no model, prompt or submit spy fired.
     expect(r.calls).toEqual(['undo'])

@@ -35,8 +35,10 @@ import {
   CORRECTION_LIMIT_NOTICE,
   CORRECTION_NOTICE,
   IN_FLIGHT_REASON,
+  LIMIT_NOTICE,
   UNDO_NOTICE,
   type ActionResult,
+  extensionGuide,
 } from './controller'
 import { formatDecisions } from './decision-view'
 import { undoTarget } from './revisions'
@@ -93,7 +95,7 @@ export interface CommandController {
    */
   getSubmissionStatus?(): Readonly<SubmissionStatus> | null
   /** Starts an explicit optimization; `text` absent means the composer draft. */
-  startExplicit(ports: EnginePorts, text: string | undefined, ui: 'pane' | 'composer'): Promise<void>
+  startExplicit(ports: EnginePorts, text: string | undefined, ui: 'pane' | 'composer'): Promise<ActionResult>
   /** Continues the dialogue with one supplement. */
   refine(ports: EnginePorts, instruction: string): Promise<void>
   /** Re-runs the last completion, optionally with a supplement. */
@@ -647,13 +649,12 @@ async function dispatch(
 
     case 'start': {
       const choice = await deps.chooseUi(ui)
-      await deps.controller.startExplicit(ports, command.text, choice)
-      return {
-        text:
-          command.text === undefined
-            ? '현재 입력창 초안으로 개선을 시작합니다.'
-            : '입력한 텍스트로 개선을 시작합니다.',
-      }
+      return actionOutcome(
+        await deps.controller.startExplicit(ports, command.text, choice),
+        command.text === undefined
+          ? '현재 입력창 초안으로 개선을 시작합니다.'
+          : '입력한 텍스트로 개선을 시작합니다.',
+      )
     }
 
     case 'accept': {
@@ -684,13 +685,7 @@ async function dispatch(
     }
     case 'retry':
       if (!hasWorkflow(deps)) return { text: NO_WORKFLOW }
-      await deps.controller.retry(ports, command.instruction)
-      return {
-        text:
-          command.instruction === undefined
-            ? '같은 요청으로 다시 다듬습니다.'
-            : '보완 내용으로 다시 다듬습니다.',
-      }
+      return retryOutcome(deps, ports, ui, command.instruction, schedule)
   }
 }
 
@@ -797,6 +792,44 @@ function scheduleSend(
       })
   })
   return { text: source === 'draft' ? '개선안 전송을 예약했습니다.' : '원문 전송을 예약했습니다.' }
+}
+
+/**
+ * Answers a `retry` intent. A round runs for as long as the model takes, so it
+ * is deferred to `schedule` and the answer comes back at once instead of after
+ * the round it announces. A refusal the controller would give is reported
+ * here; at the limit the controller is still called, because it opens the
+ * approval dialog and makes no model call.
+ */
+async function retryOutcome(
+  deps: CommandDeps,
+  ports: EnginePorts,
+  ui: UiPorts,
+  instruction: string | undefined,
+  schedule: (fn: () => void) => void,
+): Promise<CommandOutcome> {
+  const state = deps.controller.getState()
+  const workflow = state.workflow
+  if (workflow === null) return { text: NO_WORKFLOW }
+  if (workflow.phase !== 'reviewing' && workflow.phase !== 'failed') return { text: IN_FLIGHT_REASON }
+  if (!canStartRound(state, deps.settings.get().maxRounds)) {
+    await deps.controller.retry(ports, instruction)
+    return { text: `${LIMIT_NOTICE}. ${extensionGuide(workflow)}` }
+  }
+
+  const { id } = workflow
+  schedule(() => {
+    // A run that replaced this one before the callback must not be retried.
+    if (deps.controller.getState().workflow?.id !== id) return
+    void deps.controller.retry(ports, instruction)
+      .catch(error => ui.toast(`다시 다듬지 못했습니다: ${describeError(error)}`))
+      .catch(() => {
+        // A throwing toast sink must not itself become an unhandled rejection.
+      })
+  })
+  return {
+    text: instruction === undefined ? '같은 요청으로 다시 다듬습니다.' : '보완 내용으로 다시 다듬습니다.',
+  }
 }
 
 /**

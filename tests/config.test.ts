@@ -732,7 +732,7 @@ describe('loadSystemPromptExtra — bounded preparation', () => {
     $.fs.read = (() => {
       started = true
       return new Promise<string>(resolve => { release = () => resolve('late text') })
-    }) as EnginePorts['fs']['read']
+    }) as unknown as EnginePorts['fs']['read']
     const degraded: string[] = []
 
     const pending = loadSystemPromptExtra(

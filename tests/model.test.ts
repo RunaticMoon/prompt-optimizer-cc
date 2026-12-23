@@ -1545,8 +1545,8 @@ describe('buildModelRequest — repository follow-up block', () => {
       cache: true,
       repositorySupplement: supplement,
     })
-    const prompt = req.prompt
-    if (typeof prompt === 'string') throw new Error('expected cached blocks')
+    if (typeof req.prompt === 'string') throw new Error('expected cached blocks')
+    const prompt = req.prompt as readonly ModelTextBlock[]
     expect(prompt).toHaveLength(2)
     expect(prompt[0]?.cache).toBe(true)
     expect(prompt[0]?.text).not.toContain('<repository_followup>')

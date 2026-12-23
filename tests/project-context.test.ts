@@ -180,15 +180,15 @@ describe('collectProjectEvidence', () => {
   test('bounds directory traversal, file reads, total bytes and output characters', async () => {
     const files: Record<string, string> = {}
     const sizes: Record<string, number> = {}
-    for (let i = 0; i < 80; i += 1) {
-      const path = `/repo/image-${i}/image.ts`
+    for (let i = 0; i < PROJECT_MAX_FILES; i += 1) {
+      const path = `/repo/image-${i % 150}/image-${i}.ts`
       files[path] = 'export const image = "x"\n'.repeat(100)
-      sizes[path] = 40000
+      sizes[path] = PROJECT_MAX_FILE_BYTES
     }
     const { ports, reads, lists } = filesystem(files, { sizes })
     const text = await collectProjectEvidence(ports, '/repo', '/repo', 'image')
     expect(reads.length).toBeLessThanOrEqual(PROJECT_MAX_FILES)
-    expect(reads.reduce((sum, path) => sum + (sizes[path] ?? 0), 0)).toBeLessThanOrEqual(PROJECT_MAX_READ_BYTES)
+    expect(reads.reduce((sum, path) => sum + (sizes[path] ?? 0), 0)).toBe(PROJECT_MAX_READ_BYTES)
     expect(lists.length).toBeLessThanOrEqual(PROJECT_MAX_DIRECTORIES)
     expect(text.length).toBeLessThanOrEqual(CONTEXT_PROJECT_CHARS)
     expect(text).toContain('Partial excerpts only')
@@ -204,7 +204,7 @@ describe('collectProjectEvidence', () => {
 
   test('bounds stat attempts when files disappear after discovery', async () => {
     const files: Record<string, string> = {}
-    for (let i = 0; i < 200; i += 1) files[`/repo/image-${i}.ts`] = 'image'
+    for (let i = 0; i < PROJECT_MAX_STATS * 2; i += 1) files[`/repo/image-${i}.ts`] = 'image'
     const { ports, stats } = filesystem(files)
     const stat = ports.fs.stat
     ports.fs.stat = async (path, options) => {
@@ -533,7 +533,7 @@ describe('collectProjectEvidence — bilingual ranking and refreshed limits', ()
         maxDirectories: 999,
         maxEntries: 99999,
         maxStats: 9999,
-        maxReadBytes: 9999999,
+        maxReadBytes: PROJECT_MAX_READ_BYTES * 2,
         maxChars: 99999,
       },
     })
@@ -554,5 +554,98 @@ describe('collectProjectEvidence — bilingual ranking and refreshed limits', ()
       .toContain('inspection unavailable')
     expect(noStats.stats).toEqual([])
     expect(noStats.reads).toEqual([])
+  })
+})
+
+describe('collectProjectEvidence — reading widely, then ranking', () => {
+  test('reads a source file larger than the former 64 KB cap', async () => {
+    const { ports } = filesystem({
+      '/repo/src/big.ts': `${'// filler line\n'.repeat(6000)}export function restoreDraft() {}\n`,
+    })
+    const text = await collectProjectEvidence(ports, '/repo', '/repo', 'restoreDraft 고쳐줘')
+    expect(text).toContain('6001: export function restoreDraft() {}')
+  })
+
+  test('finds a match no path hints at, beyond the former 18-file budget', async () => {
+    const files: Record<string, string> = { '/repo/src/zz.ts': 'export const restoreDraft = 1' }
+    for (let i = 0; i < 100; i += 1) files[`/repo/src/a${i}.ts`] = `export const unrelated${i} = 1`
+    const { ports } = filesystem(files)
+    const { sources } = await collectProjectEvidenceSnapshot(ports, '/repo', '/repo', 'restoreDraft 고쳐줘')
+    expect(sources.map(source => source.path)).toEqual(['src/zz.ts'])
+  })
+
+  test('a rare identifier outranks files that repeat common words', async () => {
+    const files: Record<string, string> = { '/repo/src/zz.ts': 'export const parseLedger = 1' }
+    for (let i = 0; i < 20; i += 1) files[`/repo/src/a${i}.ts`] = 'export const image = draft\nexport const baseline = image'
+    const { ports } = filesystem(files)
+    const { sources } = await collectProjectEvidenceSnapshot(ports, '/repo', '/repo', 'image draft baseline parseLedger')
+    expect(sources[0]?.path).toBe('src/zz.ts')
+  })
+
+  test('prefers code over tests and prose unless the request asks about them', async () => {
+    const files = {
+      '/repo/README.md': 'restoreDraft restores the draft',
+      '/repo/src/delivery.ts': 'export function restoreDraft() {}',
+      '/repo/tests/delivery.test.ts': 'restoreDraft()',
+    }
+    const first = async (request: string): Promise<string | undefined> =>
+      (await collectProjectEvidenceSnapshot(filesystem(files).ports, '/repo', '/repo', request)).sources[0]?.path
+    expect(await first('restoreDraft 고쳐줘')).toBe('src/delivery.ts')
+    expect(await first('delivery restoreDraft 테스트 추가')).toMatch(/delivery/)
+    expect(await first('README 문서의 restoreDraft 설명 수정')).toBe('README.md')
+  })
+
+  test('quotes the definition rather than the import of the same name', async () => {
+    const imports = Array.from({ length: 5 }, (_, i) => `import { restoreDraft } from './part-${i}'`).join('\n')
+    const { ports } = filesystem({ '/repo/src/a.ts': `${imports}\n${'\n'.repeat(20)}export function run() { restoreDraft() }\n` })
+    const text = await collectProjectEvidence(ports, '/repo', '/repo', 'restoreDraft 고쳐줘')
+    expect(text).toContain('export function run() { restoreDraft() }')
+  })
+
+  test('covers styles, scripts and native sources, and skips generated bundles', async () => {
+    const { ports } = filesystem({
+      '/repo/app/panel.css': '.sidebarPanel { color: red }',
+      '/repo/bin/run.sh': 'echo sidebarPanel',
+      '/repo/ios/Panel.m': 'void sidebarPanel(void) {}',
+      '/repo/src/bundle.js': `var sidebarPanel=1;${'x'.repeat(30000)}`,
+      '/repo/artifacts/panel.ts': 'export const sidebarPanel = 1',
+      '/repo/settings.json': '{"sidebarPanel": true}',
+    })
+    const { sources } = await collectProjectEvidenceSnapshot(ports, '/repo', '/repo', 'sidebarPanel')
+    expect(sources.map(source => source.path).sort()).toEqual(['app/panel.css', 'bin/run.sh', 'ios/Panel.m'])
+  })
+
+  test('a slow host still returns what it read before the hard timer', async () => {
+    const files: Record<string, string> = {}
+    for (let i = 0; i < PROJECT_MAX_FILES; i += 1) files[`/repo/image-${String(i).padStart(3, '0')}.ts`] = 'export const image = 1'
+    const { ports, reads } = filesystem(files)
+    const read = ports.fs.read
+    // One stalled read uses up the scan's IO share; everything before it is
+    // quick, so the outcome does not depend on how busy the machine is.
+    const started = Date.now()
+    ports.fs.read = (async (path: string) => {
+      if (reads.length === 10) while (Date.now() - started < 750) { /* stall */ }
+      return read(path)
+    }) as typeof ports.fs.read
+    const text = await collectProjectEvidence(ports, '/repo', '/repo', 'image', { limits: { scanMs: 1000 } })
+    expect(reads.length).toBeGreaterThan(0)
+    expect(reads.length).toBeLessThan(PROJECT_MAX_FILES)
+    expect(text).toContain('export const image = 1')
+  })
+
+  test('the same request always selects the same files, whatever order reads settle in', async () => {
+    const files: Record<string, string> = {}
+    for (let i = 0; i < 60; i += 1) files[`/repo/src/image-${i}.ts`] = `export const image${i} = 1`
+    const direct = filesystem(files)
+    const shuffled = filesystem(files)
+    const read = shuffled.ports.fs.read
+    let turn = 0
+    shuffled.ports.fs.read = (async (path: string) => {
+      const waits = (turn = (turn + 7) % 16)
+      for (let i = 0; i < waits; i += 1) await Promise.resolve()
+      return read(path)
+    }) as typeof shuffled.ports.fs.read
+    expect(await collectProjectEvidence(shuffled.ports, '/repo', '/repo', 'image'))
+      .toBe(await collectProjectEvidence(direct.ports, '/repo', '/repo', 'image'))
   })
 })

@@ -610,7 +610,7 @@ describe('repository source records', () => {
     // The plain fake stats only files; give the scan a resolvable root and
     // real paths so the bounded inspection can read its candidates.
     const baseStat = engine.fs.stat.bind(engine.fs)
-    engine.fs.stat = (async (path: string, options?: { resolve?: boolean }) => {
+    engine.fs.stat = (async (path: string, options?: { resolve: boolean }) => {
       if (path === '/repo') {
         return { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: '/repo' }
       }
@@ -768,14 +768,14 @@ describe('collectContext — bounded preparation', () => {
     })
     let reads = 0
     let started = false
-    engine.fs.read = async path => {
+    engine.fs.read = (async (path: string) => {
       reads += 1
       if (path === '/repo/CLAUDE.md') {
         started = true
         return new Promise(() => {})
       }
       return 'later rules'
-    }
+    }) as typeof engine.fs.read
 
     const pending = collectContext(engine, DEFAULT_CONFIG)
     await waitFor(() => started)

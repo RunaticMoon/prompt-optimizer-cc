@@ -5,6 +5,7 @@ import type { EngineInterface, On, RenderViewport } from 'claude-code'
 import type { OptimizerController } from '../controller'
 import { PANE_ID } from '../controller'
 import { DEFAULT_CONFIG, type EnginePorts, type Workflow } from '../contracts'
+import { needsRoundExtension } from '../decisions'
 import { workflowRoundLimit } from '../state'
 import { undoTarget } from '../revisions'
 import { formatDraftDiff, formatShow, formatSources, NO_PREVIOUS_NOTICE } from '../review-view'
@@ -294,7 +295,7 @@ export function registerUi(
   let undoNotice = ''
   let diffCache: { generation: number; revision?: string; baseline: 'original' | 'previous'; before: string; after: string; text: string } | undefined
   let renderedWorkflowId: string | undefined
-  const panePlacements = new Map<string, 'inline' | 'dock'>()
+  const panePlacements = new Map<string, string>()
   let paneClosed = false
   const drawnBands = new Set<string>()
   const bandKey = (id: string, surface: string) => `${id}:${surface}`
@@ -344,7 +345,7 @@ export function registerUi(
     const composer = workflow.ui === 'composer' || paneClosed
     const options = replyOptions(workflow)
     const maxRounds = workflowRoundLimit(workflow, getMaxRounds())
-    const atLimit = canAct(workflow) && workflow.rounds >= maxRounds && Boolean(workflow.question?.trim())
+    const atLimit = canAct(workflow) && needsRoundExtension(workflow, maxRounds)
     const limitGuide = workflow.limitAsk === 'pending' ? ROUND_APPROVAL_PENDING : ROUND_EXTENSION_GUIDE
     // Give each section a visible row before expanding any body. Reserve the
     // overflow hint inside the same host/half-screen cap, independent of scroll.
@@ -425,7 +426,7 @@ export function registerUi(
 
     const maxRounds = workflowRoundLimit(workflow, getMaxRounds())
     const busy = isBusy(workflow.phase)
-    const atLimit = !busy && workflow.rounds >= maxRounds && Boolean(workflow.question?.trim())
+    const atLimit = !busy && needsRoundExtension(workflow, maxRounds)
     const limitGuide = workflow.limitAsk === 'pending' ? ROUND_APPROVAL_PENDING : ROUND_EXTENSION_GUIDE
     const draftReady = Boolean(workflow.draft.trim()) && !busy
     const retryReady = !busy && workflow.rounds < maxRounds
@@ -462,7 +463,7 @@ export function registerUi(
     }
     const reviewNotices = <Box flexDirection="column">
       <Text color={UI_COLORS.section} wrap="wrap">{PROPOSAL_NOTICE}</Text>
-      {workflow.correctionPending && <Text color={UI_COLORS.progress} wrap="wrap">정정이 아직 개선안에 반영되지 않았습니다. /optimize retry로 반영하세요.</Text>}
+      {workflow.correctionPending && <Text color={UI_COLORS.progress} wrap="wrap">{atLimit ? '정정이 아직 개선안에 반영되지 않았습니다. 추가 라운드를 허용한 뒤 /optimize retry로 반영하세요.' : '정정이 아직 개선안에 반영되지 않았습니다. /optimize retry로 반영하세요.'}</Text>}
       {workflow.budgetError && <Text color={UI_COLORS.error} wrap="wrap">요청 예산을 초과하여 생성하지 않았습니다. 기존 개선안과 사용자 결정은 보존됩니다. /optimize status로 확인하세요.</Text>}
       {undoNotice && <Text color={UI_COLORS.section} wrap="wrap">{undoNotice}</Text>}
     </Box>
@@ -693,7 +694,7 @@ export function registerUi(
     const ports = portsOf($)
     if (e.element === KEYS.accept && workflow.draft.trim()) await controller.accept(ports)
     else if (e.element === KEYS.more) {
-      if (workflow.rounds >= workflowRoundLimit(workflow, getMaxRounds()) && workflow.question?.trim() && workflow.limitAsk !== 'pending') {
+      if (needsRoundExtension(workflow, workflowRoundLimit(workflow, getMaxRounds())) && workflow.limitAsk !== 'pending') {
         await controller.extendRounds(ports)
       }
     }
